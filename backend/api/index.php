@@ -110,6 +110,7 @@ try {
         ['POST', '#^/products/(\d+)/restore$#', static fn ($m) => ProductController::restore((int) $m[1])],
         ['POST', '#^/stock/in$#', static fn () => StockController::stockIn()],
         ['POST', '#^/stock/out$#', static fn () => StockController::stockOut()],
+        ['POST', '#^/stock/open-sack$#', static fn () => StockController::openSack()],
         ['POST', '#^/suppliers/deliveries$#', static fn () => StockController::delivery()],
 
         // Suppliers and customers

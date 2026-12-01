@@ -139,8 +139,15 @@
       "Showing " + Store.number(rows.length) + " of " + Store.number(Store.data.history.length) + " movements";
   }
 
+  function renderRangeLabel() {
+    var el = $("historyRangeLabel");
+    if (!el) return;
+    el.textContent = Store.formatDateRange(state.from, state.to);
+  }
+
   function renderAll() {
     renderStats();
+    renderRangeLabel();
     renderTable();
   }
 
@@ -197,11 +204,27 @@
 
     on("historyFrom", "change", function (event) {
       state.from = event.target.value;
+      if (state.from && state.to && state.from > state.to) {
+        var tmp = state.from;
+        state.from = state.to;
+        state.to = tmp;
+        if ($("historyFrom")) $("historyFrom").value = state.from;
+        if ($("historyTo")) $("historyTo").value = state.to;
+      }
+      renderRangeLabel();
       renderTable();
     });
 
     on("historyTo", "change", function (event) {
       state.to = event.target.value;
+      if (state.from && state.to && state.from > state.to) {
+        var tmp = state.from;
+        state.from = state.to;
+        state.to = tmp;
+        if ($("historyFrom")) $("historyFrom").value = state.from;
+        if ($("historyTo")) $("historyTo").value = state.to;
+      }
+      renderRangeLabel();
       renderTable();
     });
 
@@ -211,6 +234,7 @@
       if ($("historyType")) $("historyType").value = "";
       if ($("historyFrom")) $("historyFrom").value = "";
       if ($("historyTo")) $("historyTo").value = "";
+      renderRangeLabel();
       renderTable();
     });
 

@@ -15,16 +15,104 @@ declare(strict_types=1);
           <div class="page-eyebrow"><i class="bi bi-sliders2" aria-hidden="true"></i> Workspace</div>
           <h1 class="page-title">Settings</h1>
           <p class="page-sub">
-            Manage your account, the store details and the way Guinhawa looks for you.
-            Store details are saved to the shared MySQL database.
+            Browse settings by category or search for any option across your account, workspace appearance,
+            store configuration, and system details.
           </p>
         </div>
         <div class="page-actions">
-          <span class="badge-soft"><i class="bi bi-database"></i> MySQL connected</span>
+          <button class="btn btn-outline-app btn-sm" type="button" id="settingsShowAllBtn" aria-pressed="false">
+            <i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> <span>Show all</span>
+          </button>
+          <span class="badge-soft"><i class="bi bi-database" aria-hidden="true"></i> MySQL connected</span>
         </div>
       </div>
 
-      <div class="settings-sections">
+      <div class="settings-shell" id="settingsShell">
+        <aside class="settings-sidebar" aria-label="Settings navigation">
+          <div class="settings-search">
+            <label class="visually-hidden" for="settingsSearchInput">Find a setting</label>
+            <i class="bi bi-search settings-search__icon" aria-hidden="true"></i>
+            <input
+              class="form-control form-control-sm"
+              id="settingsSearchInput"
+              type="search"
+              placeholder="Find a setting..."
+              autocomplete="off"
+              aria-describedby="settingsSearchMeta"
+            >
+            <button class="settings-search__clear d-none" id="settingsSearchClear" type="button" aria-label="Clear settings search">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="settings-search__meta d-none" id="settingsSearchMeta" aria-live="polite"></div>
+
+          <nav class="settings-nav" id="settingsCategoryNav" role="tablist" aria-label="Settings categories">
+            <button class="settings-nav__item is-active" type="button" role="tab" aria-selected="true" data-category="account">
+              <span class="settings-nav__icon" aria-hidden="true"><i class="bi bi-person-circle"></i></span>
+              <span class="settings-nav__text">
+                <span class="settings-nav__title">Account &amp; Profile</span>
+                <span class="settings-nav__sub">Avatar, name &amp; email</span>
+              </span>
+              <span class="settings-nav__count" data-count-for="account">2</span>
+            </button>
+
+            <button class="settings-nav__item" type="button" role="tab" aria-selected="false" data-category="appearance">
+              <span class="settings-nav__icon" aria-hidden="true"><i class="bi bi-palette2"></i></span>
+              <span class="settings-nav__text">
+                <span class="settings-nav__title">Appearance &amp; Alerts</span>
+                <span class="settings-nav__sub">Theme, layout &amp; alerts</span>
+              </span>
+              <span class="settings-nav__count" data-count-for="appearance">2</span>
+            </button>
+
+            <button class="settings-nav__item d-none" type="button" role="tab" aria-selected="false" data-category="store" data-admin-only="true">
+              <span class="settings-nav__icon" aria-hidden="true"><i class="bi bi-shop"></i></span>
+              <span class="settings-nav__text">
+                <span class="settings-nav__title">Store &amp; Email Setup</span>
+                <span class="settings-nav__sub">Store profile &amp; Gmail</span>
+              </span>
+              <span class="settings-nav__count" data-count-for="store">2</span>
+            </button>
+
+            <button class="settings-nav__item d-none" type="button" role="tab" aria-selected="false" data-category="security" data-admin-only="true">
+              <span class="settings-nav__icon" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
+              <span class="settings-nav__text">
+                <span class="settings-nav__title">Security &amp; Audit Logs</span>
+                <span class="settings-nav__sub">Activity history</span>
+              </span>
+              <span class="settings-nav__count" data-count-for="security">1</span>
+            </button>
+
+            <button class="settings-nav__item" type="button" role="tab" aria-selected="false" data-category="system">
+              <span class="settings-nav__icon" aria-hidden="true"><i class="bi bi-hdd-stack"></i></span>
+              <span class="settings-nav__text">
+                <span class="settings-nav__title">Data &amp; System</span>
+                <span class="settings-nav__sub" id="settingsSystemNavSub">Snapshots &amp; build info</span>
+              </span>
+              <span class="settings-nav__count" data-count-for="system">2</span>
+            </button>
+          </nav>
+        </aside>
+
+        <div class="settings-content">
+          <div class="settings-category-banner" id="settingsCategoryBanner">
+            <div class="settings-category-banner__info">
+              <h2 class="settings-category-banner__title" id="settingsCategoryTitle">Account &amp; Profile</h2>
+              <p class="settings-category-banner__sub" id="settingsCategorySub">Manage your signed-in details, profile photo, and recovery email.</p>
+            </div>
+            <div class="settings-category-jumps" id="settingsCategoryJumps" aria-label="Sections in this category"></div>
+          </div>
+
+          <div class="settings-empty-search d-none" id="settingsSearchEmpty">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <div>
+              <strong>No matching settings found</strong>
+              <p>Try searching for profile, email, theme, notifications, business, audit, backup, or system.</p>
+            </div>
+            <button class="btn btn-outline-app btn-sm" type="button" id="settingsEmptyClear">Reset search</button>
+          </div>
+
+          <div class="settings-sections" id="settingsSections">
         <!-- Signed-in profile -->
           <section class="settings-card mb-4" id="profile">
             <header class="settings-card__head">
@@ -198,50 +286,6 @@ declare(strict_types=1);
             </form>
           </section>
 
-          <!-- GCash QR -->
-          <section class="settings-card mb-4" id="gcash">
-            <header class="settings-card__head">
-              <span class="settings-card__icon" aria-hidden="true"><i class="bi bi-qr-code"></i></span>
-              <div class="settings-card__headtext">
-                <h2 class="settings-card__title">GCash QR code</h2>
-                <p class="settings-card__sub">Upload the GCash QR image customers scan when paying. Just choose an image &mdash; nothing else to configure.</p>
-              </div>
-              <span class="settings-card__badge">Store-wide</span>
-            </header>
-
-            <div class="gcash-qr">
-              <div class="gcash-qr__preview" id="gcashQrPreview">
-                <div class="gcash-qr__empty" id="gcashQrEmpty">
-                  <i class="bi bi-qr-code" aria-hidden="true"></i>
-                  <strong>No QR image yet</strong>
-                  <span>PNG, JPG, or WebP up to 2&nbsp;MB.</span>
-                </div>
-                <img id="gcashQrImage" alt="GCash payment QR code" hidden>
-              </div>
-
-              <div class="gcash-qr__side">
-                <div class="gcash-qr__title">Payment QR</div>
-                <p class="gcash-qr__text">
-                  Use a clear screenshot of your GCash QR. The uploaded image is shown here
-                  exactly as provided, so keep the QR area uncropped and unobstructed.
-                </p>
-                <div class="d-flex flex-wrap gap-2">
-                  <label class="btn btn-brand mb-0" for="gcashQrInput">
-                    <i class="bi bi-upload" aria-hidden="true"></i> Upload QR image
-                  </label>
-                  <input type="file" id="gcashQrInput" accept="image/png,image/jpeg,image/webp" hidden>
-                  <button class="btn btn-outline-app" type="button" id="gcashQrRemove" hidden>
-                    <i class="bi bi-trash3" aria-hidden="true"></i> Remove
-                  </button>
-                </div>
-                <p class="gcash-qr__note">
-                  <i class="bi bi-shield-check" aria-hidden="true"></i>
-                  The image is saved to the shared store settings and shown on every device.
-                </p>
-              </div>
-            </div>
-          </section>
-
           <!-- Appearance -->
           <?php require __DIR__ . '/appearance-settings.php'; ?>
 
@@ -295,7 +339,7 @@ declare(strict_types=1);
                 <h2 class="settings-card__title">Notifications</h2>
                 <p class="settings-card__sub">Choose which alerts appear inside the console. No email or SMS is sent yet.</p>
               </div>
-              <span class="settings-card__badge">Store-wide</span>
+              <span class="settings-card__badge">Admin only</span>
             </header>
 
             <form id="notificationsForm">
@@ -326,19 +370,53 @@ declare(strict_types=1);
                   <input class="form-check-input" type="checkbox" role="switch" id="notifyNewOrders">
                 </div>
               </div>
-              <div class="setting-row">
-                <div>
-                  <div class="setting-row__title">Attendance reminders</div>
-                  <p class="setting-row__text">Remind staff to time in and time out for their shift.</p>
-                </div>
-                <div class="form-check form-switch">
-                  <input class="form-check-input" type="checkbox" role="switch" id="notifyAttendance">
-                </div>
-              </div>
               <div class="d-flex justify-content-end mt-3">
                 <button class="btn btn-brand" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save notifications</button>
               </div>
             </form>
+          </section>
+
+          <!-- Audit Logs (Admin only) -->
+          <section class="settings-card mb-4 d-none" id="auditLogs">
+            <header class="settings-card__head">
+              <span class="settings-card__icon" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
+              <div class="settings-card__headtext">
+                <h2 class="settings-card__title">Audit logs</h2>
+                <p class="settings-card__sub">Read-only history of business operations, account changes, and security events.</p>
+              </div>
+              <span class="settings-card__badge">Admin only</span>
+            </header>
+
+            <div class="filter-bar mb-3">
+              <div class="search-field">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input class="form-control" type="search" id="auditLogSearch" placeholder="Search user, action, or details" aria-label="Search audit logs">
+              </div>
+              <select class="form-select" id="auditLogCategory" aria-label="Filter by audit category" style="max-width:190px">
+                <option value="">All activities</option>
+                <option value="business">Business</option>
+                <option value="account">Account &amp; Security</option>
+              </select>
+              <button class="btn btn-outline-app" type="button" id="auditLogRefresh">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh
+              </button>
+              <span class="pill-count ms-auto" id="auditLogCount">0 records</span>
+            </div>
+
+            <div class="table-responsive table-scroll">
+              <table class="table table-app" id="auditLogsTable">
+                <thead>
+                  <tr>
+                    <th>Date &amp; time</th>
+                    <th>Category</th>
+                    <th>User</th>
+                    <th>Action</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsBody"></tbody>
+              </table>
+            </div>
           </section>
 
           <!-- Data -->
@@ -357,7 +435,6 @@ declare(strict_types=1);
               <div class="detail-item"><span class="detail-item__label">Suppliers</span><span class="detail-item__value" id="dataSuppliers">&mdash;</span></div>
               <div class="detail-item"><span class="detail-item__label">Accounts</span><span class="detail-item__value" id="dataAccounts">&mdash;</span></div>
               <div class="detail-item"><span class="detail-item__label">Transactions</span><span class="detail-item__value" id="dataTransactions">&mdash;</span></div>
-              <div class="detail-item"><span class="detail-item__label">Attendance records</span><span class="detail-item__value" id="dataAttendance">&mdash;</span></div>
               <div class="detail-item"><span class="detail-item__label">Stock movements</span><span class="detail-item__value" id="dataHistory">&mdash;</span></div>
             </div>
 
@@ -390,7 +467,7 @@ declare(strict_types=1);
               <i class="bi bi-shield-lock" aria-hidden="true"></i>
               <div>
                 <strong>Backups are managed outside the browser.</strong> The catalog, staff, sales,
-                attendance, and stock ledger live in the <code>guinhawa_db</code> MySQL database.
+                and stock ledger live in the <code>guinhawa_db</code> MySQL database.
                 Export a SQL dump from phpMyAdmin to back up or restore data.
               </div>
             </div>
@@ -423,4 +500,6 @@ declare(strict_types=1);
               </div>
             </div>
           </section>
+          </div>
+        </div>
       </div>

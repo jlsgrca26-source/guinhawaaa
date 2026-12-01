@@ -5,14 +5,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#00291c">
-  <meta name="description" content="Guinhawa Poultry Supply cashier point of sale.">
-  <title>Cashier &amp; POS &middot; Guinhawa Admin</title>
+  <meta name="description" content="Guinhawa Poultry Supply retail point of sale.">
+  <title>Retail / POS &middot; Guinhawa Admin</title>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/theme-init.js?v=cleanup-20261122-2')) ?>"></script>
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
 </head>
 <body data-area="cashier" data-page="cashier-dashboard">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -26,11 +26,11 @@
     <main class="page-content" id="mainContent">
       <div class="page-head">
         <div>
-          <div class="page-eyebrow"><i class="bi bi-cart3" aria-hidden="true"></i> Cashier</div>
-          <h1 class="page-title">Point of Sale</h1>
+          <div class="page-eyebrow"><i class="bi bi-cart3" aria-hidden="true"></i> Retail / POS</div>
+          <h1 class="page-title">Retail / POS</h1>
           <p class="page-sub">
-            Sell feeds, cat food and dog food by kilogram or by peso amount (minimum &#8369;20).
-            Selling full sacks? Use the Sacks / Whole Bags page.
+            Sell retail items by kilogram, peso amount (minimum &#8369;20), or per unit.
+            Your cart stays saved if you switch to Sacks / Whole Bags.
           </p>
         </div>
         <div class="page-actions">
@@ -68,19 +68,6 @@
               <button class="btn btn-icon" type="button" id="posClearCart" aria-label="Clear cart" title="Clear cart">
                 <i class="bi bi-trash3" aria-hidden="true"></i>
               </button>
-            </div>
-          </div>
-
-          <div class="pos-cart__customer">
-            <div class="pos-customer-grid">
-              <div style="grid-column:1/-1">
-                <label class="form-label" for="posCustomer">Customer</label>
-                <div class="pos-input-icon">
-                  <i class="bi bi-person" aria-hidden="true"></i>
-                  <input class="form-control form-control-sm" id="posCustomer" type="text" list="posCustomerOptions" value="Walk-in Customer" placeholder="Walk-in Customer">
-                </div>
-                <datalist id="posCustomerOptions"></datalist>
-              </div>
             </div>
           </div>
 
@@ -245,6 +232,9 @@
               <span class="alert-row__name" id="weightName">&mdash;</span>
               <span class="alert-row__meta" id="weightMeta">&mdash;</span>
             </div>
+            <button type="button" class="btn btn-outline-app btn-sm d-none" id="weightOpenSackBtn">
+              <i class="bi bi-box-seam" aria-hidden="true"></i> Open sack
+            </button>
           </div>
 
           <div class="segmented segmented--order mb-3" id="weightModeGroup" role="radiogroup" aria-label="Amount mode">
@@ -280,6 +270,67 @@
     </div>
   </div>
 
+  <!-- Open sack modal -->
+  <div class="modal fade" id="openSackModal" tabindex="-1" aria-labelledby="openSackModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div class="d-flex align-items-center gap-3">
+            <div class="modal-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></div>
+            <div>
+              <h2 class="modal-title" id="openSackModalTitle">Open sack for retail</h2>
+              <div class="text-app-muted" style="font-size:.8rem">Deducts from Sacks / Whole Bags and adds kg to Retail / POS</div>
+            </div>
+          </div>
+          <button type="button" class="btn-close btn-close-app" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert-row mb-3" id="openSackProduct">
+            <img class="product-thumb" src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>" alt="" width="46" height="46">
+            <div class="alert-row__body">
+              <span class="alert-row__name" id="openSackName">&mdash;</span>
+              <span class="alert-row__meta" id="openSackMeta">&mdash;</span>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-2">
+            <div class="col-6">
+              <label class="form-label" for="openSackCount">Sacks to open</label>
+              <input class="form-control" id="openSackCount" type="number" min="1" step="1" value="1" inputmode="numeric">
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="openSackKg">Kg per sack</label>
+              <input class="form-control" id="openSackKg" type="number" min="0.1" step="0.1" placeholder="e.g. 25 or 50" inputmode="decimal">
+            </div>
+          </div>
+
+          <div class="form-section-title mt-2">Common sack weights</div>
+          <div class="weight-presets mb-2" id="openSackKgPresets">
+            <button class="weight-preset" type="button" data-sack-kg="10">10 kg</button>
+            <button class="weight-preset" type="button" data-sack-kg="20">20 kg</button>
+            <button class="weight-preset" type="button" data-sack-kg="25">25 kg</button>
+            <button class="weight-preset" type="button" data-sack-kg="30">30 kg</button>
+            <button class="weight-preset" type="button" data-sack-kg="40">40 kg</button>
+            <button class="weight-preset" type="button" data-sack-kg="50">50 kg</button>
+          </div>
+          <div class="form-text" id="openSackHint">Saves the kg per sack so future 0 kg stock can auto-open automatically.</div>
+          <div class="invalid-feedback" id="openSackError">Enter valid sack count and kg per sack.</div>
+
+          <div class="weight-summary mt-3">
+            <span id="openSackPreviewLabel">&mdash;</span>
+            <strong class="text-tabular" id="openSackPreviewKg">+0 kg</strong>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-app" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-brand" id="openSackConfirm">
+            <i class="bi bi-box-seam" aria-hidden="true"></i> Open sack
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Receipt modal -->
   <div class="modal fade" id="posReceiptModal" tabindex="-1" aria-labelledby="posReceiptTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -308,10 +359,11 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=cleanup-20261122-2')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-analytics.js?v=sales-import-20261130-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=retail-pos-20261201-4')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=retail-pos-20261201-4')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-analytics.js?v=reports-bi-20261201-9')) ?>" defer></script>
 </body>
 </html>

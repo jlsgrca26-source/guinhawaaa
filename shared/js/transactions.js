@@ -436,7 +436,7 @@
     return (
       '<div class="receipt">' +
       '<div class="receipt__brand">' +
-      '<img src="/guinhawa_system/assets/images/guinhawa-logo.png" alt="" width="52" height="52">' +
+      '<img src="' + Store.url("assets/images/guinhawa-logo.png") + '" alt="" width="52" height="52">' +
       "<div><strong>GUINHAWA POULTRY SUPPLY</strong>" +
       "<span>" +
       UI.escape(settings.address || "") +

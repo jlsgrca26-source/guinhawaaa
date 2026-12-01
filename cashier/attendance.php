@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
 </head>
 <body data-area="cashier" data-page="attendance">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -41,25 +41,25 @@
 
       <div class="row g-3 mb-3">
         <div class="col-6 col-xl-3">
-          <div class="inventory-stat">
+          <div class="inventory-stat h-100">
             <div class="inventory-stat__icon"><i class="bi bi-person-check" aria-hidden="true"></i></div>
             <div><span class="inventory-stat__label">Present</span><span class="inventory-stat__value" id="statPresent">&mdash;</span></div>
           </div>
         </div>
         <div class="col-6 col-xl-3">
-          <div class="inventory-stat">
+          <div class="inventory-stat h-100">
             <div class="inventory-stat__icon"><i class="bi bi-clock-history" aria-hidden="true"></i></div>
             <div><span class="inventory-stat__label">Late</span><span class="inventory-stat__value" id="statLate">&mdash;</span></div>
           </div>
         </div>
         <div class="col-6 col-xl-3">
-          <div class="inventory-stat">
+          <div class="inventory-stat h-100">
             <div class="inventory-stat__icon"><i class="bi bi-calendar-x" aria-hidden="true"></i></div>
             <div><span class="inventory-stat__label">Leave &amp; absent</span><span class="inventory-stat__value" id="statAway">&mdash;</span></div>
           </div>
         </div>
         <div class="col-6 col-xl-3">
-          <div class="inventory-stat">
+          <div class="inventory-stat h-100">
             <div class="inventory-stat__icon"><i class="bi bi-graph-up" aria-hidden="true"></i></div>
             <div><span class="inventory-stat__label">Attendance rate</span><span class="inventory-stat__value" id="statRate">&mdash;</span></div>
           </div>
@@ -195,9 +195,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=cleanup-20261122-2')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/attendance.js?v=cleanup-20261122-2')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/attendance.js?v=retail-pos-20261201-4')) ?>" defer></script>
 </body>
 </html>

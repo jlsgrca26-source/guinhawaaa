@@ -220,6 +220,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   quantity DECIMAL(12,3) NOT NULL DEFAULT 0,
   price DECIMAL(12,2) NOT NULL DEFAULT 0,
   total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  unit_cost_at_sale DECIMAL(12,2) NULL DEFAULT NULL,
+  line_cost_basis VARCHAR(32) NULL DEFAULT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_order_items_order (order_id),

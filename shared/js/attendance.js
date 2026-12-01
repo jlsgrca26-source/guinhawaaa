@@ -630,6 +630,11 @@
   }
 
   function init() {
+    if (!isAdmin) {
+      if ($("attendanceEmployee")) $("attendanceEmployee").classList.add("d-none");
+      var searchWrap = $("attendanceSearch") ? $("attendanceSearch").closest(".search-field") : null;
+      if (searchWrap) searchWrap.classList.add("d-none");
+    }
     renderEmployeeFilter();
     renderAll();
     bindEvents();

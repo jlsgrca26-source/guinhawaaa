@@ -55,16 +55,29 @@ final class SalesController
         $amountTendered = $body['amount_tendered'] ?? null;
         $today = date('Y-m-d');
 
-        $saleId = Database::transaction(function () use ($lines, $paymentMethod, $orderType, $customer, $customerId, $discount, $transactionId, $actor, $today, $amountTendered): int {
-            $priced = [];
-            $subtotal = 0.0;
-            // Kg and sack lines of the same product share one stock pool. Track
-            // the running balance in PHP because rows are deducted only after
-            // the whole cart has been priced.
+        $openedSacks = [];
+        $saleId = Database::transaction(function () use ($lines, $paymentMethod, $orderType, $customer, $customerId, $discount, $transactionId, $actor, $today, $amountTendered, &$openedSacks): int {
+            $lockedVariants = [];
             $stockPools = [];
+            $loadVariant = static function (int $productId, string $variantKey) use (&$lockedVariants, &$stockPools): ?array {
+                $poolKey = $productId . ':' . $variantKey;
+                if (!array_key_exists($poolKey, $lockedVariants)) {
+                    $variant = Inventory::variant($productId, $variantKey, true);
+                    $lockedVariants[$poolKey] = $variant;
+                    if ($variant) {
+                        $stockPools[$poolKey] = (float) $variant['stock'];
+                    }
+                }
+                return $lockedVariants[$poolKey];
+            };
 
-            foreach ($lines as $line) {
-                $variant = Inventory::variant($line['product_id'], $line['variant'], true);
+            // Lock variants and validate product eligibility first, keeping explicit
+            // whole-sack reservations ahead of kg auto-opening so a post-sale or
+            // shortfall sack open never steals a sack the customer is buying whole.
+            $sackIndices = [];
+            $otherIndices = [];
+            foreach ($lines as $idx => $line) {
+                $variant = $loadVariant($line['product_id'], $line['variant']);
                 if (!$variant) {
                     throw new HttpException('One of the products in the cart no longer exists.', 404, 'NOT_FOUND');
                 }
@@ -77,52 +90,104 @@ final class SalesController
 
                 $soldQuantity = (float) $line['quantity'];
                 $soldUnit = (string) $variant['unit'];
-                $sackWeight = (float) ($variant['sack_weight_kg'] ?? 0);
-                if (self::isSackUnit($soldUnit)) {
+                if (Inventory::isSackUnit($soldUnit)) {
                     if (round($soldQuantity) !== $soldQuantity) {
                         throw new HttpException('Sacks must be sold in whole numbers.', 422, 'VALIDATION');
                     }
+                    $sackIndices[] = $idx;
+                } else {
+                    $otherIndices[] = $idx;
                 }
 
-                // Feed stock is kept in kilograms. A sack sale is converted to
-                // this product's configured kg-per-sack before deduction.
+                $kgKey = Inventory::kgVariantKey($line['product_id']);
+                if ($kgKey !== null) {
+                    $loadVariant($line['product_id'], $kgKey);
+                }
+                $sackKey = Inventory::sackVariantKey($line['product_id']);
+                if ($sackKey !== null) {
+                    $loadVariant($line['product_id'], $sackKey);
+                }
+            }
+
+            $priced = [];
+            $preOpenSacks = [];
+            $kgDepletedCandidates = [];
+            $subtotal = 0.0;
+
+            foreach (array_merge($sackIndices, $otherIndices) as $idx) {
+                $line = $lines[$idx];
+                $poolKey = $line['product_id'] . ':' . $line['variant'];
+                $variant = $lockedVariants[$poolKey];
+                $soldQuantity = (float) $line['quantity'];
+                $soldUnit = (string) $variant['unit'];
+                $sackWeight = (float) ($variant['sack_weight_kg'] ?? 0);
+
                 $deductVariant = (string) $line['variant'];
                 $deductQuantity = $soldQuantity;
                 $deductUnit = $soldUnit;
-                $available = (float) $variant['stock'];
-                if (self::isSackUnit($soldUnit) && $sackWeight > 0) {
-                    $kgVariantKey = Inventory::kgVariantKey($line['product_id']);
-                    if ($kgVariantKey !== null) {
-                        $kgVariant = Inventory::variant($line['product_id'], $kgVariantKey, true);
-                        if (!$kgVariant) {
-                            throw new HttpException("{$variant['product_name']} has no kilogram stock to draw from.", 422, 'VALIDATION');
+                $available = (float) ($stockPools[$poolKey] ?? 0.0);
+
+                if (Inventory::isSackUnit($soldUnit)) {
+                    // Prefer dedicated sealed-sack stock; fall back to pooled kg
+                    // only for legacy products whose sack stock is empty (0).
+                    if ($available <= 0.000001 && $sackWeight > 0) {
+                        $kgKey = Inventory::kgVariantKey($line['product_id']);
+                        if ($kgKey !== null) {
+                            $kgPoolKey = $line['product_id'] . ':' . $kgKey;
+                            $kgVariant = $lockedVariants[$kgPoolKey] ?? null;
+                            if ($kgVariant) {
+                                $deductVariant = $kgKey;
+                                $deductQuantity = round($soldQuantity * $sackWeight, 3);
+                                $deductUnit = (string) $kgVariant['unit'];
+                                $available = (float) ($stockPools[$kgPoolKey] ?? 0.0);
+                            }
                         }
-                        $deductVariant = $kgVariantKey;
-                        $deductQuantity = round($soldQuantity * $sackWeight, 3);
-                        $deductUnit = (string) $kgVariant['unit'];
-                        $available = (float) $kgVariant['stock'];
                     }
+                } elseif (Inventory::isKgUnit($soldUnit)) {
+                    if ($deductQuantity > $available + 0.000001 && $sackWeight > 0) {
+                        $sackKey = Inventory::sackVariantKey($line['product_id']);
+                        if ($sackKey !== null) {
+                            $sackPoolKey = $line['product_id'] . ':' . $sackKey;
+                            $sacksAvailable = (float) ($stockPools[$sackPoolKey] ?? 0.0);
+                            $shortfall = $deductQuantity - $available;
+                            $sacksNeeded = (int) ceil(($shortfall - 0.000001) / $sackWeight);
+                            if ($sacksNeeded >= 1 && $sacksAvailable + 0.000001 >= $sacksNeeded) {
+                                $preOpenSacks[$idx] = $sacksNeeded;
+                                $stockPools[$sackPoolKey] = max(0.0, round($sacksAvailable - $sacksNeeded, 3));
+                                $available = round($available + $sacksNeeded * $sackWeight, 3);
+                                $stockPools[$poolKey] = $available;
+                            }
+                        }
+                    }
+                    $kgDepletedCandidates[$line['product_id']] = [
+                        'kg_key' => $deductVariant,
+                        'sack_weight' => $sackWeight,
+                    ];
                 }
 
-                $poolKey = $line['product_id'] . ':' . $deductVariant;
-                if (array_key_exists($poolKey, $stockPools)) {
-                    $available = $stockPools[$poolKey];
-                }
-
+                $deductPoolKey = $line['product_id'] . ':' . $deductVariant;
                 if ($deductQuantity > $available + 0.000001) {
-                    $message = $deductUnit !== $soldUnit && self::isSackUnit($soldUnit)
+                    $message = $deductUnit !== $soldUnit && Inventory::isSackUnit($soldUnit)
                         ? 'Only ' . self::trimNumber($available) . " kg of {$variant['product_name']} are available"
                             . ' (1 sack = ' . self::trimNumber($sackWeight) . ' kg).'
-                        : 'Only ' . self::trimNumber($available) . " {$soldUnit} of {$variant['product_name']} are available.";
+                        : 'Only ' . self::trimNumber($available) . " {$deductUnit} of {$variant['product_name']} are available.";
                     throw new HttpException($message, 422, 'INSUFFICIENT_STOCK');
                 }
 
-                $next = round($available - $deductQuantity, 3);
-                $stockPools[$poolKey] = $next;
+                $next = max(0.0, round($available - $deductQuantity, 3));
+                $stockPools[$deductPoolKey] = $next;
 
-                $total = round($variant['price'] * $soldQuantity, 2);
-                $subtotal += $total;
-                $priced[] = [
+                $lineTotal = round($variant['price'] * $soldQuantity, 2);
+                $subtotal += $lineTotal;
+                $costInfo = Inventory::resolveVariantUnitCost(
+                    (float) ($variant['product_cost'] ?? 0),
+                    $sackWeight,
+                    $line['variant'],
+                    $soldUnit,
+                    null,
+                    $line['product_id'],
+                );
+                $priced[$idx] = [
                     'product_id' => $line['product_id'],
                     'variant' => $line['variant'],
                     'product' => $variant['product_name'],
@@ -130,13 +195,34 @@ final class SalesController
                     'unit' => $soldUnit,
                     'quantity' => $soldQuantity,
                     'price' => (float) $variant['price'],
-                    'total' => $total,
+                    'total' => $lineTotal,
+                    'unit_cost_at_sale' => $costInfo['unit_cost'],
+                    'line_cost_basis' => $costInfo['basis'],
                     'stock' => $available,
                     'next' => $next,
                     'deduct_variant' => $deductVariant,
                     'deduct_quantity' => $deductQuantity,
                     'deduct_unit' => $deductUnit,
                 ];
+            }
+            ksort($priced);
+
+            // Auto-open 1 sack for any retail kg item that reached 0 after the sale.
+            $postOpenProducts = [];
+            foreach ($kgDepletedCandidates as $pid => $info) {
+                $kgPoolKey = $pid . ':' . $info['kg_key'];
+                $remainingKg = (float) ($stockPools[$kgPoolKey] ?? 0.0);
+                if ($remainingKg <= 0.000001 && $info['sack_weight'] > 0) {
+                    $sackKey = Inventory::sackVariantKey($pid);
+                    if ($sackKey !== null) {
+                        $sackPoolKey = $pid . ':' . $sackKey;
+                        if (($stockPools[$sackPoolKey] ?? 0.0) >= 1.0 - 0.000001) {
+                            $postOpenProducts[] = $pid;
+                            $stockPools[$sackPoolKey] = max(0.0, round($stockPools[$sackPoolKey] - 1, 3));
+                            $stockPools[$kgPoolKey] = round($remainingKg + $info['sack_weight'], 3);
+                        }
+                    }
+                }
             }
 
             $subtotal = round($subtotal, 2);
@@ -147,7 +233,9 @@ final class SalesController
 
             $tendered = $total;
             if ($paymentMethod === 'Cash') {
-                $tendered = Validator::number($amountTendered, 'Cash amount received', 0);
+                $tendered = ($total <= 0.0 && ($amountTendered === null || $amountTendered === ''))
+                    ? 0.0
+                    : Validator::number($amountTendered, 'Cash amount received', 0);
                 if ($tendered < $total) {
                     throw new HttpException('The amount received is lower than the amount due.', 422, 'VALIDATION');
                 }
@@ -184,11 +272,20 @@ final class SalesController
             );
             $saleId = Database::lastId();
 
-            foreach ($priced as $line) {
+            foreach ($priced as $idx => $line) {
+                if (!empty($preOpenSacks[$idx])) {
+                    $openedSacks[] = Inventory::openSack(
+                        $line['product_id'],
+                        (int) $preOpenSacks[$idx],
+                        $actor,
+                        "Auto-opened for {$receiptNo}",
+                    );
+                }
+
                 Database::execute(
                     'INSERT INTO ' . Schema::t('order_items') . '
-                        (order_id, product_id, variant_key, product_name, category, unit, quantity, price, total)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        (order_id, product_id, variant_key, product_name, category, unit, quantity, price, total, unit_cost_at_sale, line_cost_basis)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $saleId,
                         $line['product_id'],
@@ -199,6 +296,8 @@ final class SalesController
                         $line['quantity'],
                         $line['price'],
                         $line['total'],
+                        $line['unit_cost_at_sale'],
+                        $line['line_cost_basis'],
                     ],
                 );
 
@@ -231,6 +330,15 @@ final class SalesController
                 );
             }
 
+            foreach ($postOpenProducts as $pid) {
+                $openedSacks[] = Inventory::openSack(
+                    $pid,
+                    1,
+                    $actor,
+                    "Auto-opened when retail kg reached 0 on {$receiptNo}",
+                );
+            }
+
             Auth::businessAudit(
                 'Sale Completed',
                 "{$receiptNo}: ₱" . number_format($total, 2) . " via {$paymentMethod}",
@@ -241,7 +349,11 @@ final class SalesController
         });
 
         $state = StateRepository::snapshot($actor);
-        Http::json(['state' => $state, 'sale' => self::findSale($state, $saleId)], 201);
+        Http::json([
+            'state' => $state,
+            'sale' => self::findSale($state, $saleId),
+            'opened_sacks' => $openedSacks,
+        ], 201);
     }
 
     public static function hold(): never
@@ -367,23 +479,124 @@ final class SalesController
         if (!isset($stored[$status])) {
             throw new HttpException('Choose a valid sale status.', 422, 'VALIDATION');
         }
+        $nextStatus = $stored[$status];
 
-        $sale = Database::fetchOne(
-            'SELECT * FROM ' . Schema::t('orders') . ' WHERE source = "sales" AND id = ? LIMIT 1',
-            [$id],
-        );
-        if (!$sale) {
-            throw new HttpException('That sale no longer exists.', 404, 'NOT_FOUND');
-        }
-        if ($actor['role'] !== 'admin' && (string) $sale['staff_code'] !== (string) $actor['code']) {
-            throw new HttpException('You can only update your own sales.', 403, 'FORBIDDEN');
-        }
+        Database::transaction(static function () use ($id, $status, $nextStatus, $actor): void {
+            $sale = Database::fetchOne(
+                'SELECT * FROM ' . Schema::t('orders') . ' WHERE source = "sales" AND id = ? LIMIT 1 FOR UPDATE',
+                [$id],
+            );
+            if (!$sale) {
+                throw new HttpException('That sale no longer exists.', 404, 'NOT_FOUND');
+            }
+            if ($actor['role'] !== 'admin' && (string) $sale['staff_code'] !== (string) $actor['code']) {
+                throw new HttpException('You can only update your own sales.', 403, 'FORBIDDEN');
+            }
 
-        Database::execute(
-            'UPDATE ' . Schema::t('orders') . ' SET status = ? WHERE id = ?',
-            [$stored[$status], $id],
-        );
-        Auth::businessAudit('Sale Status Updated', "{$sale['receipt_no']} marked {$status}", $actor);
+            $prevStatus = strtolower((string) ($sale['status'] ?? ''));
+            if ($prevStatus === $nextStatus) {
+                return;
+            }
+
+            $wasActive = in_array($prevStatus, ['completed', 'pending'], true);
+            $willBeActive = in_array($nextStatus, ['completed', 'pending'], true);
+
+            if ($wasActive !== $willBeActive) {
+                $movements = Database::fetchAll(
+                    'SELECT product_id, variant_key, unit, quantity
+                     FROM ' . Schema::t('inventory_transactions') . '
+                     WHERE reference = ? AND transaction_type = "sale" AND product_id IS NOT NULL
+                     ORDER BY id ASC',
+                    [$sale['order_no']],
+                );
+                if (!$movements) {
+                    $movements = Database::fetchAll(
+                        'SELECT product_id, variant_key, unit, quantity
+                         FROM ' . Schema::t('order_items') . '
+                         WHERE order_id = ? AND product_id IS NOT NULL
+                         ORDER BY id ASC',
+                        [$id],
+                    );
+                }
+
+                $deltas = [];
+                foreach ($movements as $row) {
+                    $pid = (int) $row['product_id'];
+                    $vkey = strtoupper((string) ($row['variant_key'] ?: 'A'));
+                    $qty = (float) $row['quantity'];
+                    if ($pid <= 0 || $qty <= 0) {
+                        continue;
+                    }
+                    $poolKey = $pid . ':' . $vkey;
+                    if (!isset($deltas[$poolKey])) {
+                        $deltas[$poolKey] = [
+                            'product_id' => $pid,
+                            'variant_key' => $vkey,
+                            'quantity' => 0.0,
+                        ];
+                    }
+                    $deltas[$poolKey]['quantity'] = round($deltas[$poolKey]['quantity'] + $qty, 3);
+                }
+
+                foreach ($deltas as $entry) {
+                    $variant = Inventory::variant($entry['product_id'], $entry['variant_key'], true);
+                    if (!$variant) {
+                        continue;
+                    }
+                    $previousStock = (float) $variant['stock'];
+                    if (!$willBeActive) {
+                        // Sale voided or refunded: return deducted inventory and log adjustment.
+                        $nextStock = round($previousStock + $entry['quantity'], 3);
+                        Inventory::setStock($entry['product_id'], $entry['variant_key'], $nextStock);
+                        Inventory::recordMovement(
+                            Inventory::nextReference('RET'),
+                            $entry['product_id'],
+                            $entry['variant_key'],
+                            (string) $variant['product_name'],
+                            (string) $variant['unit'],
+                            'Adjustment',
+                            $entry['quantity'],
+                            $previousStock,
+                            $nextStock,
+                            "Returned from {$status} sale {$sale['order_no']}",
+                            $actor,
+                            ['customer' => (string) ($sale['customer'] ?? ''), 'reason' => $status],
+                        );
+                    } else {
+                        // Sale reinstated to active: verify available stock and deduct again.
+                        if ($entry['quantity'] > $previousStock + 0.000001) {
+                            throw new HttpException(
+                                "Cannot mark {$sale['order_no']} as {$status}: only " . self::trimNumber($previousStock) . " {$variant['unit']} of {$variant['product_name']} available.",
+                                422,
+                                'INSUFFICIENT_STOCK',
+                            );
+                        }
+                        $nextStock = max(0.0, round($previousStock - $entry['quantity'], 3));
+                        Inventory::setStock($entry['product_id'], $entry['variant_key'], $nextStock);
+                        Inventory::recordMovement(
+                            Inventory::nextReference('SALE'),
+                            $entry['product_id'],
+                            $entry['variant_key'],
+                            (string) $variant['product_name'],
+                            (string) $variant['unit'],
+                            'Sale',
+                            $entry['quantity'],
+                            $previousStock,
+                            $nextStock,
+                            "Reinstated {$sale['order_no']} to {$status}",
+                            $actor,
+                            ['customer' => (string) ($sale['customer'] ?? ''), 'reason' => $status],
+                        );
+                    }
+                }
+            }
+
+            Database::execute(
+                'UPDATE ' . Schema::t('orders') . ' SET status = ? WHERE id = ?',
+                [$nextStatus, $id],
+            );
+            Auth::businessAudit('Sale Status Updated', "{$sale['order_no']} marked {$status}", $actor);
+        });
 
         Http::json(['state' => StateRepository::snapshot($actor)]);
     }
@@ -391,10 +604,26 @@ final class SalesController
     public static function removeHeld(int $id): never
     {
         $actor = Auth::requireRole(['admin', 'counter-staff']);
-        Database::execute(
-            'DELETE FROM ' . Schema::t('orders') . ' WHERE id = ? AND status = "held"',
-            [$id],
-        );
+        Database::transaction(static function () use ($id, $actor): void {
+            $held = Database::fetchOne(
+                'SELECT id, staff_code FROM ' . Schema::t('orders') . ' WHERE id = ? AND status = "held" AND source = "held_orders" LIMIT 1 FOR UPDATE',
+                [$id],
+            );
+            if (!$held) {
+                throw new HttpException('Held order not found.', 404, 'NOT_FOUND');
+            }
+            if ($actor['role'] !== 'admin' && (string) ($held['staff_code'] ?? '') !== (string) $actor['code']) {
+                throw new HttpException('You can only delete your own held orders.', 403, 'FORBIDDEN');
+            }
+            Database::execute(
+                'DELETE FROM ' . Schema::t('order_items') . ' WHERE order_id = ?',
+                [$id],
+            );
+            Database::execute(
+                'DELETE FROM ' . Schema::t('orders') . ' WHERE id = ? AND status = "held" AND source = "held_orders"',
+                [$id],
+            );
+        });
         Http::json(['state' => StateRepository::snapshot($actor)]);
     }
 
@@ -449,7 +678,7 @@ final class SalesController
 
     private static function isSackUnit(string $unit): bool
     {
-        return (bool) preg_match('/^(sack|sacks|bag|bags)$/i', trim($unit));
+        return Inventory::isSackUnit($unit);
     }
 
     private static function trimNumber(float $value): string

@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
 </head>
 <body data-page="dashboard">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -24,7 +24,7 @@
     <div id="topbarRoot"></div>
 
     <main class="page-content" id="mainContent">
-      <section class="hero mb-3 mb-lg-4">
+      <section class="hero mb-3">
         <div class="hero__main">
           <div class="hero__eyebrow">
             <i class="bi bi-sunrise" aria-hidden="true"></i>
@@ -43,8 +43,8 @@
         </div>
       </section>
 
-      <div class="row g-3 mb-3 mb-lg-4" id="statCards">
-        <div class="col-12 col-sm-6 col-xl-4">
+      <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-xl-5 g-2 g-xl-3 mb-3" id="statCards">
+        <div class="col">
           <article class="stat-card">
             <div class="stat-card__top">
               <div class="stat-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></div>
@@ -55,7 +55,7 @@
             <p class="stat-meta" id="metaProducts">Loading&hellip;</p>
           </article>
         </div>
-        <div class="col-12 col-sm-6 col-xl-4">
+        <div class="col">
           <article class="stat-card">
             <div class="stat-card__top">
               <div class="stat-icon stat-icon--blue"><i class="bi bi-cash-stack" aria-hidden="true"></i></div>
@@ -66,7 +66,7 @@
             <p class="stat-meta" id="metaValue">Loading&hellip;</p>
           </article>
         </div>
-        <div class="col-12 col-sm-6 col-xl-4">
+        <div class="col">
           <article class="stat-card">
             <div class="stat-card__top">
               <div class="stat-icon"><i class="bi bi-receipt" aria-hidden="true"></i></div>
@@ -77,7 +77,7 @@
             <p class="stat-meta" id="metaSales">Loading&hellip;</p>
           </article>
         </div>
-        <div class="col-12 col-sm-6 col-xl-4">
+        <div class="col">
           <article class="stat-card">
             <div class="stat-card__top">
               <div class="stat-icon stat-icon--violet"><i class="bi bi-people" aria-hidden="true"></i></div>
@@ -88,7 +88,7 @@
             <p class="stat-meta" id="metaStaff">Loading&hellip;</p>
           </article>
         </div>
-        <div class="col-12 col-sm-6 col-xl-4">
+        <div class="col">
           <article class="stat-card">
             <div class="stat-card__top">
               <div class="stat-icon stat-icon--rose"><i class="bi bi-bag-check" aria-hidden="true"></i></div>
@@ -101,9 +101,9 @@
         </div>
       </div>
 
-      <div class="row g-3 mb-3 mb-lg-4">
+      <div class="row g-3 mb-3">
         <div class="col-12 col-xl-8">
-          <section class="panel">
+          <section class="panel h-100">
             <div class="panel__header">
               <div>
                 <h2 class="panel__title"><i class="bi bi-graph-up" aria-hidden="true"></i> Sales report</h2>
@@ -144,11 +144,12 @@
                 <span class="legend-item"><span class="legend-dot" style="background:var(--gq-emerald)"></span> Daily sales</span>
                 <span class="legend-item ms-auto text-app-muted" id="salesAverage">&mdash;</span>
               </div>
+              <div class="chart-insights mt-3" id="salesInsights" aria-live="polite"></div>
             </div>
           </section>
         </div>
         <div class="col-12 col-xl-4">
-          <section class="panel">
+          <section class="panel h-100">
             <div class="panel__header">
               <div>
                 <h2 class="panel__title"><i class="bi bi-wallet2" aria-hidden="true"></i> Payment breakdown</h2>
@@ -158,14 +159,15 @@
             <div class="panel__body">
               <div id="paymentDonut"></div>
               <div class="chart-legend-list mt-3" id="paymentLegend"></div>
+              <div class="chart-insights mt-3" id="paymentInsights" aria-live="polite"></div>
             </div>
           </section>
         </div>
       </div>
 
-      <div class="row g-3 mb-3 mb-lg-4">
+      <div class="row g-3">
         <div class="col-12 col-xl-4">
-          <section class="panel">
+          <section class="panel h-100">
             <div class="panel__header">
               <div>
                 <h2 class="panel__title"><i class="bi bi-trophy" aria-hidden="true"></i> Top selling products</h2>
@@ -182,7 +184,7 @@
         </div>
 
         <div class="col-12 col-xl-8">
-          <section class="panel">
+          <section class="panel h-100" id="recentTransactionsPanel">
             <div class="panel__header">
               <div>
                 <h2 class="panel__title"><i class="bi bi-receipt-cutoff" aria-hidden="true"></i> Recent transactions</h2>
@@ -209,33 +211,6 @@
           </section>
         </div>
       </div>
-
-      <div class="row g-3">
-        <div class="col-12">
-          <section class="panel">
-            <div class="panel__header">
-              <div>
-                <h2 class="panel__title"><i class="bi bi-lightning-charge" aria-hidden="true"></i> Quick actions</h2>
-                <p class="panel__sub">Common counter and stock tasks</p>
-              </div>
-            </div>
-            <div class="panel__body">
-              <div class="quick-grid">
-                <a class="quick-action" href="products.php?new=1"><i class="bi bi-plus-square" aria-hidden="true"></i> Add product</a>
-                <a class="quick-action" href="attendance.php"><i class="bi bi-fingerprint" aria-hidden="true"></i> Attendance</a>
-                <a class="quick-action" href="reports.php"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Reports</a>
-              </div>
-              <div class="alert-app mt-3">
-                <i class="bi bi-info-circle" aria-hidden="true"></i>
-                <div>
-                  Live workspace. Stock, sales, and account changes are saved to the shared
-                  MySQL database. <a class="fw-650" href="settings.php">Manage settings</a>.
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
     </main>
 
     <div id="footerRoot"></div>
@@ -244,9 +219,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=cleanup-20261122-2')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/dashboard.js?v=cleanup-20261122-2')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/dashboard.js?v=audit-fixes-20261201-8')) ?>" defer></script>
 </body>
 </html>

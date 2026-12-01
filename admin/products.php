@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
 </head>
 <body data-page="products">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -212,6 +212,42 @@
                 <input class="form-control" id="productQty" type="number" min="0" step="1" value="0">
                 <div class="form-text" id="qtyHelp">Opening stock for this new product.</div>
               </div>
+              <div class="col-12" id="dualUnitBox">
+                <div class="p-3 rounded border" style="background:var(--gq-surface-2, rgba(0,0,0,.02))">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="productHasDualUnit">
+                    <label class="form-check-label fw-600" for="productHasDualUnit" id="dualUnitLabel">
+                      Also track whole sacks &amp; retail kilograms together
+                    </label>
+                  </div>
+                  <div class="form-text">Links sealed sacks to retail kg so opening a sack replenishes kg when it reaches 0.</div>
+                  <div class="row g-3 mt-1 d-none" id="dualUnitFields">
+                    <div class="col-md-3">
+                      <label class="form-label" for="productSecondUnit">Companion unit</label>
+                      <select class="form-select" id="productSecondUnit">
+                        <option value="sack">Sack</option>
+                        <option value="bag">Bag</option>
+                        <option value="kg">Kilogram</option>
+                      </select>
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label" for="productSackWeight">Kg per sack</label>
+                      <input class="form-control" id="productSackWeight" type="number" min="0" step="0.1" placeholder="e.g. 50">
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label" for="productSecondPrice">Companion price</label>
+                      <div class="input-group">
+                        <span class="input-group-text">&#8369;</span>
+                        <input class="form-control" id="productSecondPrice" type="number" min="0" step="0.01" placeholder="0.00">
+                      </div>
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label" for="productSecondQty">Companion stock</label>
+                      <input class="form-control" id="productSecondQty" type="number" min="0" step="1" value="0">
+                    </div>
+                  </div>
+                </div>
+              </div>
               <div class="col-md-6">
                 <label class="form-label" for="productSupplier">Supplier</label>
                 <select class="form-select" id="productSupplier">
@@ -285,9 +321,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=cleanup-20261122-2')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=cleanup-20261122-2')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=retail-pos-20261201-2')) ?>" defer></script>
 </body>
 </html>

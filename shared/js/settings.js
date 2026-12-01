@@ -227,7 +227,6 @@
     $("profileStatus").textContent = user.status || "\u2014";
     if ($("profileHeadRole")) $("profileHeadRole").textContent = user.role || "\u2014";
     $("profileName").value = user.name || "";
-    if ($("profileEmail")) $("profileEmail").value = user.email || "";
     $("profilePhone").value = user.phone || "";
   }
 
@@ -898,10 +897,6 @@
           if (changed.sidebar) {
             appearanceDraft.sidebar = applied.sidebar;
             setAppearanceRadio("sidebar", appearanceDraft.sidebar);
-            if ($("sidebarValue")) {
-              $("sidebarValue").textContent =
-                APPEARANCE_SEGMENTS.sidebar[appearanceDraft.sidebar] || "\u2014";
-            }
           }
           applyAppearanceDraft();
         }
@@ -921,7 +916,6 @@
     $("notifyLowStock").checked = prefs.lowStock !== false;
     $("notifyDailySales").checked = prefs.dailySales !== false;
     $("notifyNewOrders").checked = prefs.newOrders !== false;
-    $("notifyAttendance").checked = !!prefs.attendance;
   }
 
   function saveNotifications(event) {
@@ -930,7 +924,6 @@
       lowStock: $("notifyLowStock").checked,
       dailySales: $("notifyDailySales").checked,
       newOrders: $("notifyNewOrders").checked,
-      attendance: $("notifyAttendance").checked,
     };
     var result = Store.saveNotifications(preferences);
     if (!result.ok) {
@@ -1041,7 +1034,6 @@
     $("dataSuppliers").textContent = Store.number(data.suppliers.length);
     $("dataAccounts").textContent = Store.number(data.accounts.length);
     $("dataTransactions").textContent = Store.number(data.transactions.length);
-    $("dataAttendance").textContent = Store.number(data.attendance.length);
     $("dataHistory").textContent = Store.number(data.history.length);
     $("dataUpdated").textContent = data.meta.updatedAt
       ? Store.formatDateTime(data.meta.updatedAt)
@@ -1067,164 +1059,85 @@
     });
   }
 
-  /* -------------------------------- GCash QR ------------------------------ */
+  /* ------------------------------ Audit logs ------------------------------ */
 
-  var GCASH_QR_MAX_BYTES = 2 * 1024 * 1024;
+  var auditLogCache = [];
 
-  function readGcashQr() {
-    return (Store.data.settings && Store.data.settings.gcashQr) || "";
-  }
+  function renderAuditLogsTable() {
+    var tbody = $("auditLogsBody");
+    var countEl = $("auditLogCount");
+    if (!tbody) return;
 
-  function paintGcashQr(src) {
-    var image = $("gcashQrImage");
-    var empty = $("gcashQrEmpty");
-    var remove = $("gcashQrRemove");
-    var preview = $("gcashQrPreview");
-    if (!image || !empty || !remove || !preview) return;
+    var category = $("auditLogCategory") ? $("auditLogCategory").value : "";
+    var query = ($("auditLogSearch") ? $("auditLogSearch").value : "").trim().toLowerCase();
 
-    var hasImage = !!src;
-    if (hasImage) {
-      image.src = src;
-    } else {
-      image.removeAttribute("src");
-    }
-    image.hidden = !hasImage;
-    empty.hidden = hasImage;
-    remove.hidden = !hasImage;
-    preview.classList.toggle("has-image", hasImage);
-  }
-
-  function renderGcashQr() {
-    paintGcashQr(readGcashQr());
-  }
-
-  function shrinkQrImage(source, done) {
-    var image = new Image();
-    image.onload = function () {
-      var maxEdge = 640;
-      var scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
-
-      if (scale === 1 && source.length < 1200000) {
-        done(source);
-        return;
-      }
-
-      var width = Math.max(1, Math.round(image.width * scale));
-      var height = Math.max(1, Math.round(image.height * scale));
-      var canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      var context = canvas.getContext("2d");
-      context.fillStyle = "#ffffff";
-      context.fillRect(0, 0, width, height);
-      context.drawImage(image, 0, 0, width, height);
-      done(canvas.toDataURL("image/png"));
-    };
-    image.onerror = function () {
-      done("");
-    };
-    image.src = source;
-  }
-
-  function saveGcashQr(file) {
-    if (!file) return;
-
-    if (!/^image\//.test(file.type)) {
-      UI.toast("Choose a PNG, JPG, or WebP image.", {
-        type: "danger",
-        title: "Unsupported file",
-      });
-      return;
-    }
-
-    if (file.size > GCASH_QR_MAX_BYTES) {
-      UI.toast("That image is larger than 2 MB. Choose a smaller QR image.", {
-        type: "danger",
-        title: "Image too large",
-      });
-      return;
-    }
-
-    var reader = new FileReader();
-    reader.onload = function () {
-      shrinkQrImage(String(reader.result || ""), function (dataUrl) {
-        if (!dataUrl) {
-          UI.toast("That image could not be read.", {
-            type: "danger",
-            title: "Upload failed",
-          });
-          return;
-        }
-
-        var result = Store.saveGcashQr(dataUrl);
-        if (!result.ok) {
-          UI.toast(result.message || "The QR image could not be saved.", {
-            type: "danger",
-            title: "Could not save QR",
-          });
-          return;
-        }
-
-        paintGcashQr(dataUrl);
-        UI.toast("GCash QR image saved to store settings.", {
-          title: "QR updated",
-        });
-      });
-    };
-    reader.onerror = function () {
-      UI.toast("That image could not be read.", {
-        type: "danger",
-        title: "Upload failed",
-      });
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function removeGcashQr() {
-    UI.confirm({
-      title: "Remove GCash QR image?",
-      message: "The QR image will be removed from the shared store settings.",
-      confirmLabel: "Remove image",
-      icon: "bi-trash3",
-    }).then(function (confirmed) {
-      if (!confirmed) return;
-      var result = Store.saveGcashQr("");
-      if (!result.ok) {
-        UI.toast(result.message || "The QR image could not be removed.", {
-          type: "danger",
-          title: "Not removed",
-        });
-        return;
-      }
-      paintGcashQr("");
-      UI.toast("GCash QR image removed.", {
-        type: "info",
-        title: "QR removed",
-      });
+    var rows = auditLogCache.filter(function (entry) {
+      if (category && entry.category !== category) return false;
+      if (!query) return true;
+      var haystack = [entry.user, entry.action, entry.details, entry.category, entry.date].join(" ").toLowerCase();
+      return haystack.indexOf(query) > -1;
     });
+
+    if (countEl) {
+      countEl.textContent = Store.number(rows.length) + (rows.length === 1 ? " record" : " records");
+    }
+
+    if (!rows.length) {
+      tbody.innerHTML = UI.emptyRow(
+        5,
+        "bi-shield-check",
+        "No audit records found",
+        "Try clearing the search or category filter."
+      );
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map(function (entry) {
+        var badge =
+          entry.category === "account"
+            ? UI.statusBadge("Account & Security", "warning")
+            : UI.statusBadge("Business", "info");
+        return (
+          "<tr>" +
+          '<td class="text-nowrap"><span class="cell-strong">' +
+          UI.escape(entry.date || "\u2014") +
+          '</span><span class="cell-sub">' +
+          UI.escape(entry.time || "") +
+          "</span></td>" +
+          "<td>" +
+          badge +
+          "</td>" +
+          '<td class="text-nowrap">' +
+          UI.escape(entry.user || "System") +
+          "</td>" +
+          '<td class="text-nowrap fw-600">' +
+          UI.escape(entry.action || "\u2014") +
+          "</td>" +
+          '<td>' +
+          UI.escape(entry.details || "\u2014") +
+          "</td>" +
+          "</tr>"
+        );
+      })
+      .join("");
   }
 
-  function bindGcashQr() {
-    var input = $("gcashQrInput");
-    var preview = $("gcashQrPreview");
-
-    if (input) {
-      input.addEventListener("change", function (event) {
-        var file = event.target.files && event.target.files[0];
-        event.target.value = "";
-        saveGcashQr(file);
-      });
+  function loadAuditLogs() {
+    var tbody = $("auditLogsBody");
+    if (!tbody) return;
+    var result = Store.getAuditLogs({ limit: 300 });
+    if (!result.ok) {
+      tbody.innerHTML = UI.emptyRow(
+        5,
+        "bi-exclamation-triangle",
+        "Could not load audit logs",
+        result.message || "Please try again."
+      );
+      return;
     }
-
-    if (preview && input) {
-      preview.addEventListener("click", function () {
-        if (!readGcashQr()) input.click();
-      });
-    }
-
-    if ($("gcashQrRemove")) {
-      $("gcashQrRemove").addEventListener("click", removeGcashQr);
-    }
+    auditLogCache = result.logs || [];
+    renderAuditLogsTable();
   }
 
   /* ----------------------------- System info ----------------------------- */
@@ -1278,14 +1191,426 @@
       : "Not recorded";
   }
 
+  /* -------------------------- Category Navigation ------------------------- */
+
+  var CATEGORY_META = {
+    account: {
+      title: "Account & Profile",
+      sub: "Manage your signed-in details, profile photo, and personal recovery email.",
+    },
+    appearance: {
+      title: "Appearance & Alerts",
+      sub: "Personalize colours, typography, interface layout, and console notifications.",
+    },
+    store: {
+      title: "Store & Email Setup",
+      sub: "Configure store receipt details and Gmail SMTP delivery for staff verification codes.",
+    },
+    security: {
+      title: "Security & Audit Logs",
+      sub: "Inspect read-only business activity, account updates, and security events.",
+    },
+    system: {
+      title: "Data & System",
+      sub: "Review database record counts, export JSON snapshots, and inspect server details.",
+    },
+  };
+
+  var SETTINGS_SECTIONS = [
+    {
+      id: "profile",
+      category: "account",
+      label: "My profile",
+      icon: "bi-person",
+      adminOnly: false,
+      keywords: "avatar photo crop name phone username employee role status",
+    },
+    {
+      id: "accountEmailSection",
+      category: "account",
+      label: "Personal email",
+      icon: "bi-envelope-check",
+      adminOnly: false,
+      keywords: "email verification recovery code password 6-digit",
+    },
+    {
+      id: "appearance",
+      category: "appearance",
+      label: "Appearance",
+      icon: "bi-palette",
+      adminOnly: false,
+      keywords: "theme mode dark light color colour palette font size density corners animations sidebar card background preview",
+    },
+    {
+      id: "notifications",
+      category: "appearance",
+      label: "Notifications",
+      icon: "bi-bell",
+      adminOnly: true,
+      keywords: "alerts low stock daily sales summary new order notifications",
+    },
+    {
+      id: "business",
+      category: "store",
+      label: "Business profile",
+      icon: "bi-shop",
+      adminOnly: true,
+      keywords: "business store name owner manager receipt footer currency address phone email",
+    },
+    {
+      id: "mailDelivery",
+      category: "store",
+      label: "Email for staff codes",
+      icon: "bi-envelope-at",
+      adminOnly: true,
+      keywords: "gmail smtp sender app password verification reset code test mail delivery",
+    },
+    {
+      id: "auditLogs",
+      category: "security",
+      label: "Audit logs",
+      icon: "bi-shield-check",
+      adminOnly: true,
+      keywords: "audit logs history security activity business account user action",
+    },
+    {
+      id: "data",
+      category: "system",
+      label: "Data management",
+      icon: "bi-database",
+      adminOnly: true,
+      keywords: "data export json snapshot backup sql phpmyadmin mysql records",
+    },
+    {
+      id: "system",
+      category: "system",
+      label: "System information",
+      icon: "bi-info-circle",
+      adminOnly: false,
+      keywords: "version database browser session updated system build",
+    },
+  ];
+
+  var APPEARANCE_SUB_IDS = {
+    appearanceTheme: true,
+    appearanceColours: true,
+    appearanceDisplay: true,
+    appearanceInterface: true,
+    appearancePreview: true,
+  };
+
+  function initCategoryNavigation(isAdmin) {
+    var nav = $("settingsCategoryNav");
+    if (!nav) return;
+
+    var searchInput = $("settingsSearchInput");
+    var searchClear = $("settingsSearchClear");
+    var searchMeta = $("settingsSearchMeta");
+    var emptySearch = $("settingsSearchEmpty");
+    var emptyClear = $("settingsEmptyClear");
+    var showAllBtn = $("settingsShowAllBtn");
+    var banner = $("settingsCategoryBanner");
+    var bannerTitle = $("settingsCategoryTitle");
+    var bannerSub = $("settingsCategorySub");
+    var bannerJumps = $("settingsCategoryJumps");
+
+    var state = {
+      activeCategory: "account",
+      showAll: false,
+      query: "",
+    };
+
+    var navButtons = Array.prototype.slice.call(nav.querySelectorAll(".settings-nav__item[data-category]"));
+    navButtons.forEach(function (button) {
+      if (button.getAttribute("data-admin-only") === "true") {
+        button.classList.toggle("d-none", !isAdmin);
+        button.disabled = !isAdmin;
+      }
+    });
+
+    if (!isAdmin) {
+      CATEGORY_META.appearance.title = "Appearance";
+      CATEGORY_META.appearance.sub = "Personalize colours, typography, and interface layout.";
+      var appCount = nav.querySelector('[data-count-for="appearance"]');
+      if (appCount) appCount.textContent = "1";
+      var appNavTitle = nav.querySelector('[data-category="appearance"] .settings-nav__title');
+      if (appNavTitle) appNavTitle.textContent = "Appearance";
+      var appNavSub = nav.querySelector('[data-category="appearance"] .settings-nav__sub');
+      if (appNavSub) appNavSub.textContent = "Theme & layout";
+
+      CATEGORY_META.system.sub = "Inspect server build, database connection, browser, and active session details.";
+      var sysSub = $("settingsSystemNavSub");
+      if (sysSub) sysSub.textContent = "Server & session info";
+      var sysCount = nav.querySelector('[data-count-for="system"]');
+      if (sysCount) sysCount.textContent = "1";
+    }
+
+    function accessibleSections() {
+      return SETTINGS_SECTIONS.filter(function (entry) {
+        return isAdmin || !entry.adminOnly;
+      });
+    }
+
+    function isCategoryAllowed(category) {
+      return accessibleSections().some(function (entry) {
+        return entry.category === category;
+      });
+    }
+
+    function scrollToTarget(id) {
+      var target = $(id);
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderJumps(sections) {
+      if (!bannerJumps) return;
+      bannerJumps.replaceChildren();
+      if (sections.length <= 1) {
+        bannerJumps.classList.add("d-none");
+        return;
+      }
+      bannerJumps.classList.remove("d-none");
+      sections.forEach(function (entry) {
+        var link = document.createElement("a");
+        link.className = "settings-jump-pill";
+        link.href = "#" + entry.id;
+        var icon = document.createElement("i");
+        icon.className = "bi " + entry.icon;
+        icon.setAttribute("aria-hidden", "true");
+        link.appendChild(icon);
+        link.appendChild(document.createTextNode(entry.label));
+        link.addEventListener("click", function (event) {
+          event.preventDefault();
+          scrollToTarget(entry.id);
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", "#" + entry.id);
+          }
+        });
+        bannerJumps.appendChild(link);
+      });
+    }
+
+    function sectionMatchesQuery(entry, query) {
+      if (!query) return true;
+      var haystack = (entry.label + " " + entry.keywords + " " + entry.category).toLowerCase();
+      if (haystack.indexOf(query) !== -1) return true;
+      var node = $(entry.id);
+      if (!node) return false;
+      return (node.textContent || "").toLowerCase().indexOf(query) !== -1;
+    }
+
+    function applyVisibility() {
+      var query = state.query.trim().toLowerCase();
+      var allowed = accessibleSections();
+      var visibleEntries = [];
+
+      SETTINGS_SECTIONS.forEach(function (entry) {
+        var el = $(entry.id);
+        if (!el) return;
+        if (!isAdmin && entry.adminOnly) {
+          el.classList.add("d-none");
+          el.classList.remove("settings-section--hidden", "settings-section--highlight");
+          return;
+        }
+
+        var visible = false;
+        if (query) {
+          visible = sectionMatchesQuery(entry, query);
+        } else if (state.showAll) {
+          visible = true;
+        } else {
+          visible = entry.category === state.activeCategory;
+        }
+
+        el.classList.toggle("settings-section--hidden", !visible);
+        el.classList.toggle("settings-section--highlight", Boolean(query && visible));
+        if (visible) {
+          visibleEntries.push(entry);
+        }
+      });
+
+      navButtons.forEach(function (button) {
+        var cat = button.getAttribute("data-category");
+        var active = !query && !state.showAll && cat === state.activeCategory;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-selected", active ? "true" : "false");
+      });
+
+      if (showAllBtn) {
+        var expanded = Boolean(state.showAll && !query);
+        showAllBtn.setAttribute("aria-pressed", expanded ? "true" : "false");
+        showAllBtn.innerHTML = expanded
+          ? '<i class="bi bi-folder2-open" aria-hidden="true"></i> <span>By category</span>'
+          : '<i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> <span>Show all</span>';
+      }
+
+      if (searchClear) {
+        searchClear.classList.toggle("d-none", !query);
+      }
+
+      if (searchMeta) {
+        if (query) {
+          searchMeta.classList.remove("d-none");
+          searchMeta.textContent =
+            visibleEntries.length === 1
+              ? "1 matching section across settings"
+              : visibleEntries.length + " matching sections across settings";
+        } else {
+          searchMeta.classList.add("d-none");
+          searchMeta.textContent = "";
+        }
+      }
+
+      if (emptySearch) {
+        emptySearch.classList.toggle("d-none", !(query && visibleEntries.length === 0));
+      }
+
+      if (banner) {
+        if (query) {
+          banner.classList.remove("d-none");
+          bannerTitle.textContent = 'Search results for "' + state.query.trim() + '"';
+          bannerSub.textContent =
+            visibleEntries.length +
+            " matching " +
+            (visibleEntries.length === 1 ? "section" : "sections") +
+            " across all available settings.";
+          renderJumps(visibleEntries);
+        } else if (state.showAll) {
+          banner.classList.remove("d-none");
+          bannerTitle.textContent = "All settings";
+          bannerSub.textContent = "Viewing every setting available to your role on one page.";
+          renderJumps(allowed);
+        } else {
+          var meta = CATEGORY_META[state.activeCategory] || CATEGORY_META.account;
+          banner.classList.remove("d-none");
+          bannerTitle.textContent = meta.title;
+          bannerSub.textContent = meta.sub;
+          renderJumps(
+            allowed.filter(function (entry) {
+              return entry.category === state.activeCategory;
+            })
+          );
+        }
+      }
+    }
+
+    function setCategory(category, updateHash) {
+      var targetCat = isCategoryAllowed(category) ? category : "account";
+      state.activeCategory = targetCat;
+      state.showAll = false;
+      state.query = "";
+      if (searchInput) searchInput.value = "";
+      applyVisibility();
+      if (updateHash && window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", "#cat-" + targetCat);
+      }
+    }
+
+    function navigateFromHash(rawHash, shouldScroll) {
+      var clean = String(rawHash || "").replace(/^#/, "").trim();
+      if (!clean) return false;
+
+      if (clean.indexOf("cat-") === 0) {
+        var catName = clean.slice(4);
+        if (isCategoryAllowed(catName)) {
+          setCategory(catName, false);
+          return true;
+        }
+        return false;
+      }
+
+      if (APPEARANCE_SUB_IDS[clean]) {
+        setCategory("appearance", false);
+        if (shouldScroll) setTimeout(function () { scrollToTarget(clean); }, 20);
+        return true;
+      }
+
+      var match = SETTINGS_SECTIONS.find(function (entry) {
+        return entry.id === clean;
+      });
+      if (match && (isAdmin || !match.adminOnly)) {
+        setCategory(match.category, false);
+        if (shouldScroll) setTimeout(function () { scrollToTarget(clean); }, 20);
+        return true;
+      }
+      return false;
+    }
+
+    navButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (button.disabled) return;
+        setCategory(button.getAttribute("data-category"), true);
+      });
+    });
+
+    nav.addEventListener("keydown", function (event) {
+      var visibleTabs = navButtons.filter(function (b) {
+        return !b.disabled && !b.classList.contains("d-none");
+      });
+      var currentIdx = visibleTabs.indexOf(document.activeElement);
+      if (currentIdx === -1) return;
+
+      var nextIdx = -1;
+      if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+        nextIdx = (currentIdx + 1) % visibleTabs.length;
+      } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+        nextIdx = (currentIdx - 1 + visibleTabs.length) % visibleTabs.length;
+      }
+      if (nextIdx >= 0) {
+        event.preventDefault();
+        visibleTabs[nextIdx].focus();
+        setCategory(visibleTabs[nextIdx].getAttribute("data-category"), true);
+      }
+    });
+
+    if (showAllBtn) {
+      showAllBtn.addEventListener("click", function () {
+        if (state.query) {
+          state.query = "";
+          if (searchInput) searchInput.value = "";
+        }
+        state.showAll = !state.showAll;
+        applyVisibility();
+      });
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener("input", function () {
+        state.query = this.value || "";
+        applyVisibility();
+      });
+    }
+
+    function clearSearch() {
+      state.query = "";
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
+      }
+      applyVisibility();
+    }
+
+    if (searchClear) searchClear.addEventListener("click", clearSearch);
+    if (emptyClear) emptyClear.addEventListener("click", clearSearch);
+
+    window.addEventListener("hashchange", function () {
+      navigateFromHash(window.location.hash, true);
+    });
+
+    if (!navigateFromHash(window.location.hash, true)) {
+      applyVisibility();
+    }
+  }
+
   /* ---------------------------------- Init -------------------------------- */
 
   function init() {
     var signedIn = Store.getCurrentUser();
+    var isAdmin = Boolean(signedIn && signedIn.role === "Admin");
 
     renderUserProfile();
     renderProfile();
-    renderGcashQr();
     appearanceSaved = cloneAppearance(UI.appearance.read());
     appearanceDraft = cloneAppearance(appearanceSaved);
     renderAppearance(appearanceDraft);
@@ -1294,7 +1619,6 @@
     renderData();
     renderSystemInfo();
     bindAppearance();
-    bindGcashQr();
 
     // Both Admin and Staff manage their own personal email here. Keeping this
     // panel available to Admin also fixes the only path to verify an Admin email.
@@ -1389,8 +1713,8 @@
     });
     window.addEventListener("resize", updateAvatarCropPreview);
 
-    if (signedIn.role !== "Admin") {
-      ["business", "gcash", "data", "mailDelivery"].forEach(function (id) {
+    if (!isAdmin) {
+      ["business", "notifications", "data", "mailDelivery", "auditLogs"].forEach(function (id) {
         var section = $(id);
         if (section) section.classList.add("d-none");
       });
@@ -1402,7 +1726,23 @@
       $("mailSenderEmail").addEventListener("input", function () {
         this.classList.remove("is-invalid");
       });
+
+      if ($("auditLogs")) {
+        $("auditLogs").classList.remove("d-none");
+        loadAuditLogs();
+        if ($("auditLogSearch")) {
+          $("auditLogSearch").addEventListener("input", UI.debounce(renderAuditLogsTable, 160));
+        }
+        if ($("auditLogCategory")) {
+          $("auditLogCategory").addEventListener("change", renderAuditLogsTable);
+        }
+        if ($("auditLogRefresh")) {
+          $("auditLogRefresh").addEventListener("click", loadAuditLogs);
+        }
+      }
     }
+
+    initCategoryNavigation(isAdmin);
 
     $("profileForm").addEventListener("submit", saveUserProfile);
     $("businessForm").addEventListener("submit", saveProfile);

@@ -56,7 +56,9 @@
               '<div class="col-12 col-md-6"><div class="d-flex align-items-center gap-2">' +
               '<span class="badge-soft">#' + row.rank + "</span>" +
               "<span class=\"cell-strong flex-grow-1\">" + UI.escape(row.product_name) + "</span>" +
-              '<span class="cell-sub">' + Store.number(row.quantity) + " sold</span>" +
+              '<span class="cell-sub">' +
+              UI.escape(row.unit_label || (row.quantity + " sold")) +
+              "</span>" +
               "<strong>" + Store.money(row.revenue) + "</strong></div></div>"
             );
           }).join("") + "</div>"
@@ -77,6 +79,7 @@
     load();
     if ($("posAnalyticsApply")) $("posAnalyticsApply").addEventListener("click", load);
     document.addEventListener("guinhawa:themechange", load);
+    document.addEventListener("guinhawa:salerecorded", load);
   }
 
   if (document.readyState === "loading") {

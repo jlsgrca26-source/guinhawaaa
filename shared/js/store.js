@@ -242,6 +242,19 @@
     }
   }
 
+  function clearPosCartStorage() {
+    try {
+      for (var i = window.sessionStorage.length - 1; i >= 0; i--) {
+        var key = window.sessionStorage.key(i);
+        if (key && key.indexOf("guinhawa_pos_cart") === 0) {
+          window.sessionStorage.removeItem(key);
+        }
+      }
+    } catch (error) {
+      /* ignore */
+    }
+  }
+
   function clearToken() {
     try {
       window.sessionStorage.removeItem(TOKEN_KEY);
@@ -249,6 +262,7 @@
     } catch (error) {
       /* ignore */
     }
+    clearPosCartStorage();
   }
 
   function isLoginPage() {
@@ -287,7 +301,7 @@
         lowStockThreshold: 20,
         receiptFooter: "",
         theme: "light",
-        notifications: { lowStock: true, dailySales: true, newOrders: true, attendance: false },
+        notifications: { lowStock: true, dailySales: true, newOrders: true },
       },
       accounts: [],
       products: [],
@@ -420,8 +434,33 @@
       var variants = product.variants || [];
       if (!variants.length) return;
       var multi = variants.length > 1;
+      var primaryUnit = variants[0] ? String(variants[0].unit || "") : "";
+      var baseCost = Number(product.cost) || 0;
+      var sackWeight = Number(product.sack_weight_kg) || 0;
+
+      function derivedVariantCost(variant) {
+        if (baseCost <= 0) return { cost: 0, verified: false };
+        if (variant.key === "A" || !primaryUnit) return { cost: baseCost, verified: true };
+        var isKg = function (u) { return /^(kg|kilo|kilos|kilogram|kilograms)$/i.test(String(u || "").trim()); };
+        var isSack = function (u) { return /^(sack|sacks|bag|bags)$/i.test(String(u || "").trim()); };
+        if (sackWeight > 0) {
+          if (isKg(primaryUnit) && isSack(variant.unit)) {
+            return { cost: Math.round(baseCost * sackWeight * 100) / 100, verified: true };
+          }
+          if (isSack(primaryUnit) && isKg(variant.unit)) {
+            return { cost: Math.round((baseCost / sackWeight) * 100) / 100, verified: true };
+          }
+        }
+        if (primaryUnit.trim().toLowerCase() === String(variant.unit || "").trim().toLowerCase()) {
+          return { cost: baseCost, verified: true };
+        }
+        return { cost: 0, verified: false };
+      }
+
       variants.forEach(function (variant) {
         var unit = demoUnit(variant.unit);
+        var resolvedCost = derivedVariantCost(variant);
+        var variantMin = Number(variant.minimum) || 0;
         out.push({
           id: "p" + product.id + ":" + variant.key,
           productId: Number(product.id),
@@ -441,12 +480,14 @@
           unit: unit,
           apiUnit: variant.unit,
           qty: Number(variant.stock) || 0,
-          minStock: Number(product.minimum) || parseInt(data.settings.lowStockThreshold, 10) || 0,
-          cost: Number(product.cost) || 0,
+          minStock: variantMin || Number(product.minimum) || parseInt(data.settings.lowStockThreshold, 10) || 0,
+          cost: resolvedCost.cost,
+          costVerified: resolvedCost.verified,
           price: Number(variant.price) || 0,
           expiry: toISO(product.expiration_date),
           receivedDate: toISO(product.received_date),
           sellByWeight: /kilo|kg/i.test(String(variant.unit)),
+          sackWeightKg: Number(product.sack_weight_kg) || 0,
           supplierId: supplierId(product.supplier),
           supplierName: product.supplier || "",
           image: product.image || "",
@@ -557,13 +598,11 @@
       currency: settings.currency === "USD" ? "$" : "\u20B1",
       lowStockThreshold: Number(settings.low_stock_threshold) || 20,
       receiptFooter: settings.receipt_footer || settings.description || "",
-      gcashQr: settings.gcash_qr || "",
       theme: readTheme(),
       notifications: {
         lowStock: settings.inventory_alerts !== false,
         dailySales: settings.email_notifications !== false,
         newOrders: settings.order_notifications !== false,
-        attendance: false,
       },
     };
   }
@@ -728,27 +767,54 @@
     return label + "s";
   }
 
+  function parseISOParts(value) {
+    if (!value) return null;
+    var match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (!match) return null;
+    return {
+      year: match[1],
+      month: match[2],
+      day: match[3],
+      hour: match[4] || "",
+      minute: match[5] || "",
+      second: match[6] || "",
+    };
+  }
+
   function formatDate(value) {
     if (!value) return "\u2014";
-    var d = new Date(String(value).slice(0, 10) + "T00:00:00");
-    if (isNaN(d.getTime())) return value;
-    return d.toLocaleDateString("en-PH", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
+    var parts = parseISOParts(value);
+    if (parts) {
+      return parts.day + "/" + parts.month + "/" + parts.year;
+    }
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return String(value);
+    return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+
+  function formatDateRange(start, end) {
+    var from = start ? formatDate(start) : "";
+    var to = end ? formatDate(end) : "";
+    if (from && to) return from + " to " + to;
+    if (from) return "From " + from;
+    if (to) return "Up to " + to;
+    return "All dates";
   }
 
   function formatDateTime(value) {
     if (!value) return "\u2014";
+    var parts = parseISOParts(value);
+    if (parts) {
+      var dateStr = parts.day + "/" + parts.month + "/" + parts.year;
+      if (parts.hour !== "" && parts.minute !== "") {
+        return dateStr + " \u00B7 " + formatTime(parts.hour + ":" + parts.minute);
+      }
+      return dateStr;
+    }
     var d = new Date(value);
-    if (isNaN(d.getTime())) return value;
+    if (isNaN(d.getTime())) return String(value);
     return (
-      d.toLocaleDateString("en-PH", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }) +
+      pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() +
       " \u00B7 " +
       d.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })
     );
@@ -985,6 +1051,32 @@
     });
   }
 
+  function findLinkedSack(productOrId) {
+    var product = typeof productOrId === "string" ? findProduct(productOrId) : productOrId;
+    if (!product) return null;
+    return data.products.find(function (candidate) {
+      return (
+        candidate.productId === product.productId &&
+        candidate.variant !== product.variant &&
+        candidate.status === "Active" &&
+        /^(sack|bag)$/i.test(String(candidate.unit || ""))
+      );
+    }) || null;
+  }
+
+  function findLinkedKg(productOrId) {
+    var product = typeof productOrId === "string" ? findProduct(productOrId) : productOrId;
+    if (!product) return null;
+    return data.products.find(function (candidate) {
+      return (
+        candidate.productId === product.productId &&
+        candidate.variant !== product.variant &&
+        candidate.status === "Active" &&
+        !!candidate.sellByWeight
+      );
+    }) || null;
+  }
+
   function findAccount(id) {
     return data.accounts.find(function (account) {
       return account.id === id;
@@ -997,15 +1089,23 @@
     });
   }
 
+  function normalizeLegacyAssetUrl(value) {
+    var text = String(value || "").trim();
+    if (/^\/guinhawaaa-main\//i.test(text)) {
+      return appUrl(text.replace(/^\/guinhawaaa-main\//i, ""));
+    }
+    return text;
+  }
+
   function productImage(product) {
-    var value = product && product.image ? String(product.image) : "";
+    var value = normalizeLegacyAssetUrl(product && product.image ? product.image : "");
     if (/^https?:\/\//i.test(value) || value.charAt(0) === "/") return value;
     var file = value && DEMO_IMAGES.indexOf(value) !== -1 ? value : "generic.svg";
     return appUrl("shared/assets/products/" + file);
   }
 
   function imageReference(value) {
-    var text = String(value || "").trim();
+    var text = normalizeLegacyAssetUrl(value);
     if (!text) return "";
     if (/^https?:\/\//i.test(text) || text.charAt(0) === "/") return text;
     if (DEMO_IMAGES.indexOf(text) !== -1) {
@@ -1184,6 +1284,12 @@
       description: values.description || "",
       minimum: values.minStock,
       cost: values.cost,
+      sack_weight_kg:
+        values.sackWeightKg !== undefined
+          ? Math.max(0, Number(values.sackWeightKg) || 0)
+          : existing
+            ? Number(existing.sackWeightKg) || 0
+            : 0,
       expiration_date: values.expiry || "",
       received_date: values.receivedDate || "",
       supplier: supplierName(values.supplierId) || values.supplierName || "",
@@ -1192,37 +1298,69 @@
 
     var result;
     if (existing) {
+      var otherKey = existing.variant === "A" ? "B" : "A";
+      var hasSibling = (existing.variants || []).some(function (v) {
+        return v.key === otherKey;
+      });
       var variants = (existing.variants || []).map(function (variant) {
-        if (variant.key !== existing.variant) {
+        if (variant.key === existing.variant) {
           return {
             key: variant.key,
-            unit: variant.unit,
+            unit: apiUnit(values.unit),
             unit_raw: variant.unit_raw || "",
-            price: variant.price,
+            price: values.price,
             stock: variant.stock,
-            minimum: variant.minimum,
+            minimum: values.minStock,
             assumed: !!variant.assumed,
-            unit_verified: variant.unit_verified !== false,
+            unit_verified: true,
+          };
+        }
+        if (values.hasSecondVariant && values.secondUnit) {
+          return {
+            key: variant.key,
+            unit: apiUnit(values.secondUnit),
+            unit_raw: variant.unit_raw || "",
+            price: Number(values.secondPrice) || 0,
+            stock: variant.stock,
+            minimum: values.secondMinStock !== undefined ? Number(values.secondMinStock) || 0 : variant.minimum,
+            assumed: !!variant.assumed,
+            unit_verified: true,
           };
         }
         return {
           key: variant.key,
-          unit: apiUnit(values.unit),
+          unit: variant.unit,
           unit_raw: variant.unit_raw || "",
-          price: values.price,
+          price: variant.price,
           stock: variant.stock,
-          minimum: values.minStock,
+          minimum: variant.minimum,
           assumed: !!variant.assumed,
-          unit_verified: true,
+          unit_verified: variant.unit_verified !== false,
         };
       });
+      if (!hasSibling && values.hasSecondVariant && values.secondUnit) {
+        variants.push({
+          key: otherKey,
+          unit: apiUnit(values.secondUnit),
+          unit_raw: "",
+          price: Number(values.secondPrice) || 0,
+          stock: Math.max(0, Number(values.secondQty) || 0),
+          minimum: Math.max(0, Number(values.secondMinStock) || 0),
+          assumed: false,
+          unit_verified: true,
+        });
+      }
       payload.variants = variants;
       result = api("PUT", "/products/" + existing.productId, payload);
     } else {
       payload.unit_a = apiUnit(values.unit);
       payload.price_a = values.price;
       payload.stock_a = values.qty;
-      payload.sack_weight_kg = 0;
+      if (values.hasSecondVariant && values.secondUnit) {
+        payload.unit_b = apiUnit(values.secondUnit);
+        payload.price_b = Number(values.secondPrice) || 0;
+        payload.stock_b = Math.max(0, Number(values.secondQty) || 0);
+      }
       result = api("POST", "/products", payload);
     }
 
@@ -1339,7 +1477,33 @@
     applyState(result.data.state, adminAccounts);
     var sale = result.data.sale;
     var transaction = sale ? mapSale(sale) : data.transactions[data.transactions.length - 1];
-    return { ok: true, transaction: transaction };
+    return {
+      ok: true,
+      transaction: transaction,
+      openedSacks: Array.isArray(result.data.opened_sacks) ? result.data.opened_sacks : [],
+    };
+  }
+
+  function openSack(productIdOrFlatId, quantity, kgPerSack) {
+    var product = typeof productIdOrFlatId === "string" ? findProduct(productIdOrFlatId) : null;
+    var numericId = product ? product.productId : Number(productIdOrFlatId) || 0;
+    if (!numericId) return { ok: false, message: "Product not found." };
+
+    var body = {
+      product_id: numericId,
+      quantity: Math.max(1, Math.floor(Number(quantity) || 1)),
+    };
+    if (kgPerSack !== undefined && kgPerSack !== null && Number(kgPerSack) > 0) {
+      body.kg_per_sack = roundQty(Number(kgPerSack));
+    }
+
+    var result = api("POST", "/stock/open-sack", body);
+    if (!result.ok) {
+      handleUnauthorized(result);
+      return { ok: false, message: result.message };
+    }
+    applyState(result.data.state, adminAccounts);
+    return { ok: true, opened: result.data.opened || null };
   }
 
   function setTransactionStatus(id, status) {
@@ -1647,15 +1811,22 @@
     return { ok: true };
   }
 
-  /** Persist the GCash QR (base64 data URL or image path) in settings. */
-  function saveGcashQr(dataUrl) {
-    var result = api("PUT", "/settings", { gcash_qr: dataUrl || "" });
+  function getAuditLogs(options) {
+    var opts = options || {};
+    var params = [];
+    if (opts.category) params.push("category=" + encodeURIComponent(opts.category));
+    if (opts.q) params.push("q=" + encodeURIComponent(opts.q));
+    if (opts.limit) params.push("limit=" + encodeURIComponent(opts.limit));
+    var query = params.length ? "?" + params.join("&") : "";
+    var result = api("GET", "/admin/employees/audit/logs" + query);
     if (!result.ok) {
       handleUnauthorized(result);
-      return { ok: false, message: result.message };
+      return { ok: false, message: result.message, logs: [] };
     }
-    applyState(result.data.state, adminAccounts);
-    return { ok: true };
+    return {
+      ok: true,
+      logs: Array.isArray(result.data && result.data.logs) ? result.data.logs : [],
+    };
   }
 
   function saveNotifications(notifications) {
@@ -1865,6 +2036,63 @@
     return (result.data && result.data.analytics) || null;
   }
 
+  function getAnalyticsAsync(from, to, options) {
+    var opts = options || {};
+    var query = [];
+    if (from) query.push("from=" + encodeURIComponent(from));
+    if (to) query.push("to=" + encodeURIComponent(to));
+    if (opts.compare) query.push("compare=1");
+    if (opts.full) query.push("full=1");
+    var url = API_BASE + "/analytics" + (query.length ? "?" + query.join("&") : "");
+    var headers = { Accept: "application/json" };
+    var token = getToken();
+    if (token) headers["X-CSRF-Token"] = token;
+
+    return fetch(url, {
+      method: "GET",
+      credentials: "same-origin",
+      headers: headers,
+      signal: opts.signal,
+    })
+      .then(function (response) {
+        return response
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (payload) {
+            if (response.status === 401) {
+              handleUnauthorized({ status: 401, data: payload || {} });
+              return { ok: false, status: 401, analytics: null, message: "Session expired." };
+            }
+            if (!response.ok) {
+              return {
+                ok: false,
+                status: response.status,
+                analytics: null,
+                message: (payload && payload.error) || "Could not load analytics.",
+              };
+            }
+            return {
+              ok: true,
+              status: response.status,
+              analytics: (payload && payload.analytics) || null,
+            };
+          });
+      })
+      .catch(function (err) {
+        if (err && err.name === "AbortError") {
+          return { ok: false, aborted: true, status: 0, analytics: null };
+        }
+        return {
+          ok: false,
+          status: 0,
+          analytics: null,
+          message: "Cannot reach the server. Check that Apache and MySQL are running.",
+        };
+      });
+  }
+
   function permanentlyDeleteAccount(id) {
     var result = api("DELETE", "/admin/employees/" + id + "/permanent");
     if (!result.ok) {
@@ -1922,6 +2150,7 @@
     number: number,
     unitLabel: unitLabel,
     formatDate: formatDate,
+    formatDateRange: formatDateRange,
     formatDateTime: formatDateTime,
     formatTime: formatTime,
     relativeDay: relativeDay,
@@ -1953,11 +2182,14 @@
     deleteCategory: deleteCategory,
     uploadImage: uploadImage,
     getAnalytics: getAnalytics,
+    getAnalyticsAsync: getAnalyticsAsync,
     permanentlyDeleteAccount: permanentlyDeleteAccount,
 
     /* lookups */
     getCurrentUser: getCurrentUser,
     findProduct: findProduct,
+    findLinkedSack: findLinkedSack,
+    findLinkedKg: findLinkedKg,
     findAccount: findAccount,
     findSupplier: findSupplier,
     productImage: productImage,
@@ -1983,6 +2215,7 @@
     saveProduct: saveProduct,
     archiveProduct: archiveProduct,
     adjustStock: adjustStock,
+    openSack: openSack,
     addTransaction: addTransaction,
     setTransactionStatus: setTransactionStatus,
     addHistory: addHistory,
@@ -2012,8 +2245,8 @@
     requestAccountEmailVerification: requestAccountEmailVerification,
     verifyAccountEmail: verifyAccountEmail,
     saveSettings: saveSettings,
-    saveGcashQr: saveGcashQr,
     saveNotifications: saveNotifications,
+    getAuditLogs: getAuditLogs,
     getMailSettings: getMailSettings,
     saveMailSettings: saveMailSettings,
     sendTestMail: sendTestMail,

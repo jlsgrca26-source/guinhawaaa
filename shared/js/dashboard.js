@@ -225,20 +225,6 @@
       Store.money(Store.retailValue()) +
       " if sold at retail</span>";
 
-    if ($("statLow")) {
-      var low = Store.lowStockProducts();
-      var outCount = low.filter(function (p) {
-        return p.qty <= 0;
-      }).length;
-      $("statLow").textContent = Store.number(low.length);
-      $("metaLow").innerHTML =
-        '<span class="text-app-muted">' +
-        outCount +
-        " out of stock &middot; " +
-        (low.length - outCount) +
-        " running low</span>";
-    }
-
     var today = Store.todaySales();
     var yesterday = Store.salesTotalBetween(
       Store.addDaysISO(-1),
@@ -307,12 +293,6 @@
         { color: "var(--gq-blue)" }
       );
     }
-    if ($("sparkLow")) {
-      $("sparkLow").innerHTML = Charts.sparkline(
-        [2, 3, 3, 4, 4, low.length, low.length],
-        { color: "var(--gq-amber)" }
-      );
-    }
     if ($("sparkSales")) {
       $("sparkSales").innerHTML = Charts.sparkline(week, {
         color: "var(--gq-emerald)",
@@ -329,6 +309,122 @@
         color: "var(--gq-rose)",
       });
     }
+  }
+
+  function renderSalesInsights(range, rows, total) {
+    var host = $("salesInsights");
+    if (!host) return;
+
+    var txns = Store.salesBetween(range.start, range.end);
+    if (!txns.length || total <= 0) {
+      host.innerHTML =
+        '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>No completed sales were recorded for this reporting period.</span></div>';
+      return;
+    }
+
+    var items = [];
+    if (salesView.mode === "today" || salesView.mode === "date") {
+      var avgTicket = total / txns.length;
+      items.push(
+        "<strong>" + Store.number(txns.length) + "</strong> completed " +
+        (txns.length === 1 ? "sale" : "sales") + " averaging <strong>" + Store.money(avgTicket) + "</strong> per ticket."
+      );
+      var d = parseISO(range.start);
+      if (d) {
+        d.setDate(d.getDate() - 1);
+        var prevIso = isoDate(d);
+        var prevTotal = Store.salesTotalBetween(prevIso, prevIso);
+        if (prevTotal > 0) {
+          var diffPct = ((total - prevTotal) / prevTotal) * 100;
+          items.push(
+            (diffPct >= 0 ? "Up " : "Down ") +
+            "<strong>" + Math.abs(diffPct).toFixed(1) + "%</strong> vs " +
+            Store.formatDate(prevIso) + " (" + Store.money(prevTotal) + ")."
+          );
+        } else {
+          items.push("No completed sales were recorded on the prior day (" + Store.formatDate(prevIso) + ").");
+        }
+      }
+    } else {
+      var activeBuckets = rows.filter(function (r) { return r.value > 0; });
+      var peak = activeBuckets.slice().sort(function (a, b) { return b.value - a.value; })[0];
+      var low = activeBuckets.slice().sort(function (a, b) { return a.value - b.value; })[0];
+      var bucketWord = salesView.mode === "year" ? "month" : "day";
+
+      if (peak) {
+        items.push(
+          "Peak " + bucketWord + ": <strong>" + UI.escape(peak.fullLabel || peak.label) + "</strong> at <strong>" + Store.money(peak.value) + "</strong>."
+        );
+      }
+      if (low && activeBuckets.length > 1 && low.label !== peak.label) {
+        items.push(
+          "Lowest active " + bucketWord + ": <strong>" + UI.escape(low.fullLabel || low.label) + "</strong> (" + Store.money(low.value) + ")."
+        );
+      } else if (rows.length > activeBuckets.length) {
+        var zeroCount = rows.length - activeBuckets.length;
+        items.push(
+          Store.number(zeroCount) + " " + bucketWord + (zeroCount === 1 ? "" : "s") + " in this range had no completed sales."
+        );
+      }
+
+      if (rows.length >= 4) {
+        var mid = Math.floor(rows.length / 2);
+        var firstHalf = rows.slice(0, mid).reduce(function (s, r) { return s + r.value; }, 0);
+        var secondHalf = rows.slice(mid).reduce(function (s, r) { return s + r.value; }, 0);
+        if (firstHalf > 0 && secondHalf >= 0) {
+          var trendPct = ((secondHalf - firstHalf) / firstHalf) * 100;
+          items.push(
+            "Second half of the period is <strong>" + (trendPct >= 0 ? "+" : "") + trendPct.toFixed(1) + "%</strong> compared to the first half."
+          );
+        }
+      }
+    }
+
+    host.innerHTML = items.map(function (html) {
+      return '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>' + html + "</span></div>";
+    }).join("");
+  }
+
+  function renderPaymentInsights(range, segments, total) {
+    var host = $("paymentInsights");
+    if (!host) return;
+
+    var txns = Store.salesBetween(range.start, range.end);
+    if (!segments.length || total <= 0 || !txns.length) {
+      host.innerHTML =
+        '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>No completed payments recorded in this period.</span></div>';
+      return;
+    }
+
+    var counts = {};
+    txns.forEach(function (txn) {
+      var method = txn.payment || "Cash";
+      counts[method] = (counts[method] || 0) + 1;
+    });
+
+    var top = segments[0];
+    var topShare = (top.value / total) * 100;
+    var topCount = counts[top.label] || 0;
+    var lines = [
+      "<strong>" + UI.escape(top.label) + "</strong> leads with <strong>" +
+      topShare.toFixed(1) + "%</strong> of revenue (" + Store.money(top.value) +
+      " across " + Store.number(topCount) + " " + (topCount === 1 ? "sale" : "sales") + ")."
+    ];
+
+    if (segments.length > 1) {
+      var runnerUp = segments[1];
+      var runnerShare = (runnerUp.value / total) * 100;
+      lines.push(
+        "<strong>" + UI.escape(runnerUp.label) + "</strong> accounts for <strong>" +
+        runnerShare.toFixed(1) + "%</strong> (" + Store.money(runnerUp.value) + ")."
+      );
+    } else {
+      lines.push("All " + Store.number(txns.length) + " completed payments in this period used " + UI.escape(top.label) + ".");
+    }
+
+    host.innerHTML = lines.map(function (html) {
+      return '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>' + html + "</span></div>";
+    }).join("");
   }
 
   function renderPayments(range) {
@@ -371,6 +467,7 @@
         ? Charts.legendHTML(segments)
         : '<div class="text-app-muted" style="font-size:.8rem">No payments in this range.</div>';
     }
+    renderPaymentInsights(range, segments, total);
   }
 
   function renderCharts() {
@@ -401,6 +498,7 @@
       });
     }
 
+    renderSalesInsights(range, rows, total);
     renderPayments(range);
   }
 
@@ -495,51 +593,6 @@
       .join("");
   }
 
-  function renderLowStock() {
-    var host = $("lowStockList");
-    if (!host) return;
-    var products = Store.lowStockProducts();
-
-    if (!products.length) {
-      host.innerHTML =
-        '<div class="alert-app"><i class="bi bi-check2-circle"></i><div>All products are above their minimum stock levels. Nice work.</div></div>';
-      return;
-    }
-
-    host.innerHTML = products
-      .map(function (product) {
-        var state = Store.stockState(product);
-        return (
-          '<div class="alert-row">' +
-          '<img class="product-thumb" src="' +
-          Store.productImage(product) +
-          '" alt="" width="42" height="42">' +
-          '<div class="alert-row__body">' +
-          '<span class="alert-row__name">' +
-          UI.escape(product.name) +
-          "</span>" +
-          '<span class="alert-row__meta">' +
-          UI.escape(product.sku) +
-          " &middot; " +
-          Store.number(product.qty) +
-          " " +
-          UI.escape(product.unit) +
-          " left &middot; min " +
-          Store.number(product.minStock) +
-          "</span>" +
-          "</div>" +
-          UI.statusBadge(state.label, state.badge) +
-          '<a class="btn btn-icon btn-icon--success" href="inventory.php?panel=in&product=' +
-          encodeURIComponent(product.id) +
-          '" aria-label="Stock in ' +
-          UI.escape(product.name) +
-          '" title="Stock in"><i class="bi bi-plus-lg"></i></a>' +
-          "</div>"
-        );
-      })
-      .join("");
-  }
-
   function syncSalesControls() {
     document.querySelectorAll("[data-sales-mode]").forEach(function (button) {
       var active = button.getAttribute("data-sales-mode") === salesView.mode;
@@ -608,7 +661,6 @@
     renderCharts();
     renderTopProducts();
     renderRecentTransactions();
-    renderLowStock();
 
     window.setInterval(renderClock, 1000);
 

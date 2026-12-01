@@ -260,22 +260,45 @@ final class EmployeeController
     public static function auditLogs(): never
     {
         Auth::requireAdmin();
-        $rows = Database::fetchAll(
-            'SELECT * FROM ' . Schema::t('audit_logs') . '
-             WHERE category = "account"
-             ORDER BY created_at DESC, id DESC LIMIT 300',
-        );
+
+        $category = strtolower(trim((string) ($_GET['category'] ?? '')));
+        $search = trim((string) ($_GET['q'] ?? ''));
+        $limit = max(1, min(500, (int) ($_GET['limit'] ?? 300)));
+
+        $where = [];
+        $params = [];
+        if (in_array($category, ['account', 'business'], true)) {
+            $where[] = 'category = ?';
+            $params[] = $category;
+        }
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $where[] = '(actor LIKE ? OR actor_name LIKE ? OR action LIKE ? OR details LIKE ? OR COALESCE(target_employee_id, "") LIKE ?)';
+            array_push($params, $like, $like, $like, $like, $like);
+        }
+
+        $sql = 'SELECT * FROM ' . Schema::t('audit_logs');
+        if ($where) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
+        }
+        $sql .= ' ORDER BY created_at DESC, id DESC LIMIT ' . $limit;
+
+        $rows = Database::fetchAll($sql, $params);
 
         $logs = array_map(static function (array $row): array {
             $timestamp = strtotime((string) $row['created_at']);
+            $cat = ($row['category'] ?? 'business') === 'account' ? 'account' : 'business';
             return [
-                'id' => 'ACC-' . $row['id'],
-                'user' => $row['actor'] ?: 'System',
+                'id' => 'AUD-' . $row['id'],
+                'category' => $cat,
+                'user' => $row['actor'] ?: ($row['actor_name'] ?: 'System'),
+                'actor_type' => $row['actor_type'] ?? '',
                 'action' => $row['action'],
-                'details' => $row['target_employee_id']
+                'details' => !empty($row['target_employee_id'])
                     ? $row['details'] . ' [' . $row['target_employee_id'] . ']'
                     : $row['details'],
-                'date' => $timestamp ? date('M j Y', $timestamp) : (string) $row['created_at'],
+                'created_at' => $timestamp ? date('c', $timestamp) : (string) $row['created_at'],
+                'date' => $timestamp ? date('d/m/Y', $timestamp) : (string) $row['created_at'],
                 'time' => $timestamp ? date('h:i A', $timestamp) : '',
             ];
         }, $rows);

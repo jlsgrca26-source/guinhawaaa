@@ -29,6 +29,13 @@
       href: Store.url("inventory/index.php"),
       roles: ["Admin", "Inventory Staff"],
     },
+    {
+      id: "reports",
+      label: "Reports / Analytics",
+      icon: "bi-bar-chart-line",
+      href: "reports.php",
+      roles: ADMIN_ONLY,
+    },
     { section: "Inventory Management" },
     {
       id: "products",
@@ -55,7 +62,7 @@
     { section: "Sales & Operations" },
     {
       id: "cashier-dashboard",
-      label: "Cashier / POS",
+      label: "Retail / POS",
       icon: "bi-cart3",
       href: Store.url("cashier/index.php"),
       roles: ["Cashier"],
@@ -79,7 +86,7 @@
       label: "Staff Attendance",
       icon: "bi-calendar2-check",
       href: "attendance.php",
-      roles: ALL_ROLES,
+      roles: ["Inventory Staff", "Cashier"],
     },
     { section: "System Management" },
     {
@@ -87,13 +94,6 @@
       label: "User Management",
       icon: "bi-people",
       href: "accounts.php",
-      roles: ADMIN_ONLY,
-    },
-    {
-      id: "reports",
-      label: "Reports / Analytics",
-      icon: "bi-bar-chart-line",
-      href: "reports.php",
       roles: ADMIN_ONLY,
     },
     {
@@ -111,6 +111,14 @@
       PAGE_INFO[item.id] = item;
     }
   });
+  PAGE_INFO["archived-staff"] = {
+    id: "archived-staff",
+    label: "Archived Staff",
+    icon: "bi-archive",
+    href: "archived-staff.php",
+    roles: ADMIN_ONLY,
+    navParent: "accounts",
+  };
 
   var pageId = document.body.getAttribute("data-page") || "dashboard";
   var pageInfo = PAGE_INFO[pageId] || null;
@@ -298,7 +306,7 @@
           : "";
         var links = group.items
           .map(function (item) {
-            var active = item.id === activePage;
+            var active = item.id === activePage || (pageInfo && pageInfo.navParent === item.id);
             var badge =
               item.lowStockBadge && count > 0
                 ? '<span class="nav-badge" data-low-stock-badge>' + count + "</span>"

@@ -123,7 +123,8 @@
             '<td data-sort-value="' + stock.label + '">' + UI.statusBadge(stock.label, stock.badge) + "</td>" +
             '<td class="text-nowrap" data-sort-value="' + UI.escape(product.expiry || "") + '">' +
             (product.expiry
-              ? UI.statusBadge(expiry.label, expiry.badge)
+              ? UI.statusBadge(expiry.label, expiry.badge) +
+                '<span class="cell-sub mt-1">' + UI.escape(Store.formatDate(product.expiry)) + "</span>"
               : '<span class="text-app-muted">No expiry</span>') +
             "</td>" +
             '<td class="text-nowrap"><span class="cell-sub">' +

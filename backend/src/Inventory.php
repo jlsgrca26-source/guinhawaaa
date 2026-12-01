@@ -65,7 +65,7 @@ final class Inventory
     public static function variant(int $productId, string $variantKey, bool $lock = false): ?array
     {
         $sql = 'SELECT p.id AS product_id, p.name AS product_name, p.category, p.archived,
-                       p.expiration_date, p.sack_weight_kg,
+                       p.expiration_date, p.sack_weight_kg, p.cost AS product_cost,
                        v.variant_key, v.unit, v.price, v.unit_verified,
                        v.quantity AS stock
                 FROM ' . Schema::t('products') . ' p
@@ -93,6 +93,68 @@ final class Inventory
         return 'A';
     }
 
+    public static function isSackUnit(string $unit): bool
+    {
+        return (bool) preg_match('/^(sack|sacks|bag|bags)$/i', trim($unit));
+    }
+
+    public static function isKgUnit(string $unit): bool
+    {
+        return in_array(strtolower(trim($unit)), ['kg', 'kilo', 'kilos', 'kilogram', 'kilograms'], true);
+    }
+
+    /**
+     * Resolve reliable unit cost for a selling variant without guessing across
+     * unverified unit conversions.
+     *
+     * @param array<string, array{unit:string}>|null $variantsByKey Optional map ['A' => ['unit' => ...], ...]
+     * @return array{unit_cost: float|null, basis: string}
+     */
+    public static function resolveVariantUnitCost(
+        float $productCost,
+        float $sackWeightKg,
+        string $variantKey,
+        string $variantUnit,
+        ?array $variantsByKey = null,
+        ?int $productId = null,
+    ): array {
+        if ($productCost <= 0.0001) {
+            return ['unit_cost' => null, 'basis' => 'missing_cost'];
+        }
+
+        $key = strtoupper(trim($variantKey)) === 'B' ? 'B' : 'A';
+        if ($variantsByKey === null && $productId !== null && $productId > 0) {
+            $rows = Database::fetchAll(
+                'SELECT variant_key, unit FROM ' . Schema::t('product_variants') . ' WHERE product_id = ?',
+                [$productId],
+            );
+            $variantsByKey = [];
+            foreach ($rows as $r) {
+                $variantsByKey[strtoupper((string) $r['variant_key'])] = ['unit' => (string) $r['unit']];
+            }
+        }
+
+        if ($key === 'A' || empty($variantsByKey['A'])) {
+            return ['unit_cost' => round($productCost, 2), 'basis' => 'exact_primary'];
+        }
+
+        $primaryUnit = (string) ($variantsByKey['A']['unit'] ?? '');
+        if ($sackWeightKg > 0.0) {
+            if (self::isKgUnit($primaryUnit) && self::isSackUnit($variantUnit)) {
+                return ['unit_cost' => round($productCost * $sackWeightKg, 2), 'basis' => 'derived_sack_weight'];
+            }
+            if (self::isSackUnit($primaryUnit) && self::isKgUnit($variantUnit)) {
+                return ['unit_cost' => round($productCost / $sackWeightKg, 2), 'basis' => 'derived_sack_weight'];
+            }
+        }
+
+        if (strtolower(trim($primaryUnit)) === strtolower(trim($variantUnit)) && trim($variantUnit) !== '') {
+            return ['unit_cost' => round($productCost, 2), 'basis' => 'exact_primary'];
+        }
+
+        return ['unit_cost' => null, 'basis' => 'unverified_unit'];
+    }
+
     /** The kilogram selling unit that backs sack stock, when one exists. */
     public static function kgVariantKey(int $productId): ?string
     {
@@ -104,6 +166,161 @@ final class Inventory
             [$productId],
         );
         return $row ? (string) $row['variant_key'] : null;
+    }
+
+    /** The whole-sack selling unit for a product, when one exists. */
+    public static function sackVariantKey(int $productId): ?string
+    {
+        $row = Database::fetchOne(
+            'SELECT variant_key FROM ' . Schema::t('product_variants') . '
+             WHERE product_id = ?
+               AND LOWER(TRIM(unit)) IN ("sack", "sacks", "bag", "bags")
+             ORDER BY variant_key ASC LIMIT 1',
+            [$productId],
+        );
+        return $row ? (string) $row['variant_key'] : null;
+    }
+
+    /**
+     * Convert one or more sealed sacks into open retail kilogram stock.
+     * Must be called inside an active Database::transaction().
+     *
+     * @return array{
+     *   product_id:int,
+     *   product_name:string,
+     *   sacks_opened:int,
+     *   kg_added:float,
+     *   sack_unit:string,
+     *   kg_unit:string,
+     *   previous_sacks:float,
+     *   next_sacks:float,
+     *   previous_kg:float,
+     *   next_kg:float
+     * }
+     */
+    public static function openSack(
+        int $productId,
+        int $sacksCount,
+        array $actor,
+        string $reasonNote = '',
+        ?float $kgPerSackOverride = null,
+    ): array {
+        if ($sacksCount < 1) {
+            throw new HttpException('Open at least 1 sack at a time.', 422, 'VALIDATION');
+        }
+
+        $product = self::product($productId, true);
+        if ((int) $product['archived'] === 1) {
+            throw new HttpException('Archived products cannot have sacks opened.', 422, 'VALIDATION');
+        }
+
+        $configuredWeight = (float) ($product['sack_weight_kg'] ?? 0);
+        $sackWeight = ($kgPerSackOverride !== null && $kgPerSackOverride > 0)
+            ? round($kgPerSackOverride, 3)
+            : $configuredWeight;
+        if ($sackWeight <= 0) {
+            throw new HttpException(
+                "Enter the kg per sack on {$product['name']} before opening a sack.",
+                422,
+                'VALIDATION',
+            );
+        }
+
+        if ($kgPerSackOverride !== null && $kgPerSackOverride > 0 && abs($configuredWeight - $sackWeight) > 0.0001) {
+            Database::execute(
+                'UPDATE ' . Schema::t('products') . ' SET sack_weight_kg = ? WHERE id = ?',
+                [$sackWeight, $productId],
+            );
+        }
+
+        $sackKey = self::sackVariantKey($productId);
+        $kgKey = self::kgVariantKey($productId);
+        if ($sackKey === null || $kgKey === null) {
+            throw new HttpException(
+                "{$product['name']} needs both a Sack/Bag unit and a Kilogram unit to open sacks.",
+                422,
+                'VALIDATION',
+            );
+        }
+
+        $sackVariant = self::variant($productId, $sackKey, true);
+        $kgVariant = self::variant($productId, $kgKey, true);
+        if (!$sackVariant || !$kgVariant) {
+            throw new HttpException('Product selling units could not be loaded.', 404, 'NOT_FOUND');
+        }
+
+        $prevSacks = (float) $sackVariant['stock'];
+        if ($prevSacks + 0.000001 < $sacksCount) {
+            throw new HttpException(
+                "No sealed {$sackVariant['unit']} of {$product['name']} are available to open.",
+                422,
+                'INSUFFICIENT_STOCK',
+            );
+        }
+
+        $prevKg = (float) $kgVariant['stock'];
+        $kgAdded = round($sacksCount * $sackWeight, 3);
+        $nextSacks = max(0.0, round($prevSacks - $sacksCount, 3));
+        $nextKg = round($prevKg + $kgAdded, 3);
+
+        self::setStock($productId, $sackKey, $nextSacks);
+        self::setStock($productId, $kgKey, $nextKg);
+        Database::execute(
+            'UPDATE ' . Schema::t('products') . ' SET awaiting_stock = 0 WHERE id = ?',
+            [$productId],
+        );
+
+        $reference = self::nextReference('OS');
+        $noteSuffix = $reasonNote !== '' ? " · {$reasonNote}" : '';
+        $kgLabel = rtrim(rtrim(number_format($kgAdded, 3, '.', ''), '0'), '.');
+
+        self::recordMovement(
+            $reference,
+            $productId,
+            $sackKey,
+            $product['name'],
+            $sackVariant['unit'],
+            'Stock Out',
+            (float) $sacksCount,
+            $prevSacks,
+            $nextSacks,
+            "Opened {$sacksCount} {$sackVariant['unit']} (+{$kgLabel} {$kgVariant['unit']} retail){$noteSuffix}",
+            $actor,
+            ['reason' => 'Usage'],
+        );
+
+        self::recordMovement(
+            $reference . '-KG',
+            $productId,
+            $kgKey,
+            $product['name'],
+            $kgVariant['unit'],
+            'Stock In',
+            $kgAdded,
+            $prevKg,
+            $nextKg,
+            "From {$sacksCount} opened {$sackVariant['unit']}{$noteSuffix}",
+            $actor,
+        );
+
+        Auth::businessAudit(
+            'Sack Opened',
+            "{$product['name']}: opened {$sacksCount} {$sackVariant['unit']} (+{$kgLabel} {$kgVariant['unit']})",
+            $actor,
+        );
+
+        return [
+            'product_id' => $productId,
+            'product_name' => $product['name'],
+            'sacks_opened' => $sacksCount,
+            'kg_added' => $kgAdded,
+            'sack_unit' => $sackVariant['unit'],
+            'kg_unit' => $kgVariant['unit'],
+            'previous_sacks' => $prevSacks,
+            'next_sacks' => $nextSacks,
+            'previous_kg' => $prevKg,
+            'next_kg' => $nextKg,
+        ];
     }
 
     public static function setStock(int $productId, string $variantKey, float $quantity): void

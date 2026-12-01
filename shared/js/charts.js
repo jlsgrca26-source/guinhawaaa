@@ -74,6 +74,13 @@
     if (!container) return;
     var opts = options || {};
     var data = rows || [];
+    if (!data.length) {
+      container.innerHTML =
+        '<div class="chart-empty"><i class="bi bi-bar-chart" aria-hidden="true"></i><span>' +
+        escapeHTML(opts.emptyText || "No data for this period") +
+        "</span></div>";
+      return;
+    }
     var width = 680;
     var height = opts.height || 260;
     var padding = { top: 16, right: 10, bottom: 32, left: 52 };
@@ -138,9 +145,9 @@
         Math.max(barH, 2).toFixed(1) +
         '" rx="' +
         radius +
-        '" fill="url(#' +
-        gradId +
-        ')"' +
+        '" fill="' +
+        (row.color ? escapeHTML(row.color) : "url(#" + gradId + ")") +
+        '"' +
         (value === 0 ? ' opacity="0.24"' : "") +
         "></rect>" +
         '<text class="chart-axis" x="' +
@@ -180,6 +187,13 @@
     if (!container) return;
     var opts = options || {};
     var data = rows || [];
+    if (!data.length) {
+      container.innerHTML =
+        '<div class="chart-empty"><i class="bi bi-graph-up" aria-hidden="true"></i><span>' +
+        escapeHTML(opts.emptyText || "No sales recorded in this range") +
+        "</span></div>";
+      return;
+    }
     var width = 680;
     var height = opts.height || 260;
     var padding = { top: 22, right: 14, bottom: 32, left: 54 };

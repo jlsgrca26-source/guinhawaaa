@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GUINHAWA — Cashier dashboard / point of sale
+   GUINHAWA — Retail / POS (kg, peso amount, and retail piece items)
    ========================================================================== */
 
 (function (window, document) {
@@ -7,146 +7,82 @@
 
   var Store = window.GuinhawaStore;
   var UI = window.GuinhawaUI;
-  if (!Store || !UI) return;
+  var Cart = window.GuinhawaPosCart;
+  if (!Store || !UI || !Cart) return;
 
   var $ = function (id) {
     return document.getElementById(id);
   };
 
+  var MIN_PESO_SALE = 20;
   var state = {
     search: "",
     category: "",
-    cart: [],
   };
-
-  // This counter sells the three food lines by kilogram or peso amount.
-  // Whole sacks are handled on the dedicated sacks page.
-  var SELL_CATEGORIES = ["Feeds", "Cat Food", "Dog Food"];
-  var MIN_PESO_SALE = 20;
-
   var weightProductId = null;
-  var lastSale = null;
-  var lastCartCount = 0;
 
-  /* ------------------------------- Helpers -------------------------------- */
+  var cart = Cart.createController({
+    searchId: "posSearch",
+    cartItemsId: "posCartItems",
+    cartCountId: "posCartCount",
+    customerId: "posCustomer",
+    customerListId: "posCustomerOptions",
+    subtotalId: "posSubtotal",
+    discountId: "posDiscount",
+    totalId: "posTotal",
+    paymentGroupId: "posPaymentGroup",
+    paymentId: "posPayment",
+    cashRowId: "posCashRow",
+    changeId: "posChange",
+    changeValueId: "posChangeValue",
+    gcashNoteId: "posGcashNote",
+    cashId: "posCash",
+    checkoutId: "posCheckout",
+    checkoutTotalId: "posCheckoutTotal",
+    clearId: "posClearCart",
+    mobileBarId: "posMobileBar",
+    mobileJumpId: "posMobileJump",
+    mobileCountId: "posMobileCount",
+    mobileLabelId: "posMobileLabel",
+    mobileTotalId: "posMobileTotal",
+    receiptModalId: "posReceiptModal",
+    receiptTitleId: "posReceiptTitle",
+    receiptSubId: "posReceiptSub",
+    receiptBodyId: "posReceiptBody",
+    printReceiptId: "posPrintReceipt",
+    emptyIcon: "bi bi-basket2",
+    emptyText: "Tap a retail product from the catalog to start a sale.",
+    onCartChange: function () {
+      renderProducts();
+    },
+    onAfterCheckout: function () {
+      renderProducts();
+      renderRecentSales();
+      cart.fillCustomers();
+      document.dispatchEvent(new CustomEvent("guinhawa:salerecorded"));
+    },
+  });
 
-  function user() {
-    return Store.getCurrentUser();
-  }
-
-  function unitLabel(product, qty) {
-    return Store.unitLabel(product.unit, qty == null ? product.qty : qty);
-  }
-
-  function round(value) {
-    return Math.round((Number(value) || 0) * 100) / 100;
-  }
-
-  function roundWeight(value) {
-    return Math.round((Number(value) || 0) * 1000) / 1000;
-  }
-
-  function stepFor(product) {
-    return product.sellByWeight ? 0.5 : 1;
-  }
-
-  function cartLine(productId) {
-    for (var i = 0; i < state.cart.length; i++) {
-      if (state.cart[i].productId === productId) return state.cart[i];
-    }
-    return null;
-  }
-
-  function cartQty(productId) {
-    var line = cartLine(productId);
-    return line ? line.qty : 0;
-  }
-
-  function subtotal() {
-    return state.cart.reduce(function (sum, line) {
-      var product = Store.findProduct(line.productId);
-      return sum + (product ? line.qty * Number(product.price) : 0);
-    }, 0);
-  }
-
-  function discountValue() {
-    var input = $("posDiscount");
-    var value = input ? Number(input.value) : 0;
-    if (!isFinite(value) || value < 0) value = 0;
-    return Math.min(round(value), subtotal());
-  }
-
-  function total() {
-    return Math.max(0, round(subtotal() - discountValue()));
-  }
-
-  function paymentMethod() {
-    return $("posPayment") ? $("posPayment").value : "Cash";
-  }
-
-  function syncChoiceGroup(groupId, value) {
-    var group = $(groupId);
-    if (!group) return;
-    var buttons = group.querySelectorAll("[data-value]");
-    Array.prototype.forEach.call(buttons, function (button) {
-      var active = button.getAttribute("data-value") === value;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-checked", active ? "true" : "false");
-    });
-  }
-
-  function bindChoiceGroup(groupId, hiddenId, onChange) {
-    var group = $(groupId);
-    var hidden = $(hiddenId);
-    if (!group || !hidden) return;
-
-    var buttons = group.querySelectorAll("[data-value]");
-
-    function choose(value) {
-      hidden.value = value;
-      syncChoiceGroup(groupId, value);
-      if (onChange) onChange(value);
-    }
-
-    group.addEventListener("click", function (event) {
-      var button = event.target.closest("[data-value]");
-      if (!button) return;
-      choose(button.getAttribute("data-value"));
-    });
-
-    group.addEventListener("keydown", function (event) {
-      var keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
-      if (keys.indexOf(event.key) === -1) return;
-      event.preventDefault();
-
-      var current = hidden.value;
-      var index = 0;
-      for (var i = 0; i < buttons.length; i++) {
-        if (buttons[i].getAttribute("data-value") === current) {
-          index = i;
-          break;
-        }
-      }
-      var direction = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-      var next = buttons[(index + direction + buttons.length) % buttons.length];
-      choose(next.getAttribute("data-value"));
-      next.focus();
-    });
-  }
-
-  function cashReceived() {
-    var input = $("posCash");
-    return input ? Number(input.value) || 0 : 0;
-  }
+  var openSackModal = Cart.createOpenSackModal({
+    cart: cart,
+    onAfterOpen: function () {
+      renderProducts();
+      cart.renderCart();
+    },
+  });
 
   /* ------------------------------- Catalog -------------------------------- */
 
+  function retailProducts() {
+    return Store.data.products.filter(function (product) {
+      if (product.status && product.status !== "Active") return false;
+      return !Cart.isSackUnit(product.unit);
+    });
+  }
+
   function categories() {
     var seen = {};
-    Store.data.products.forEach(function (product) {
-      if (product.status && product.status !== "Active") return;
-      if (SELL_CATEGORIES.indexOf(product.category) === -1) return;
-      if (!product.sellByWeight) return;
+    retailProducts().forEach(function (product) {
       seen[product.category] = true;
     });
     return Object.keys(seen).sort();
@@ -180,10 +116,7 @@
 
   function filteredProducts() {
     var query = state.search.trim().toLowerCase();
-    return Store.data.products.filter(function (product) {
-      if (product.status && product.status !== "Active") return false;
-      if (SELL_CATEGORIES.indexOf(product.category) === -1) return false;
-      if (!product.sellByWeight) return false;
+    return retailProducts().filter(function (product) {
       if (state.category && product.category !== state.category) return false;
       if (!query) return true;
       return (
@@ -194,14 +127,47 @@
     });
   }
 
+  function linkedSackInfo(product) {
+    if (!product || !product.sellByWeight) return null;
+    var linkedSack = Store.findLinkedSack(product);
+    if (!linkedSack) return null;
+    var sackInCart = Math.floor(cart.cartQty(linkedSack.id));
+    var sealedSacks = Math.max(0, Math.floor(Number(linkedSack.qty) || 0) - sackInCart);
+    if (sealedSacks < 1) return null;
+    return {
+      linkedSack: linkedSack,
+      sealedSacks: sealedSacks,
+      sackWeight: Number(product.sackWeightKg) || 0,
+    };
+  }
+
   function stockLine(product) {
-    var available = Number(product.qty) || 0;
-    return (
-      Store.number(available) +
-      " " +
-      unitLabel(product) +
-      " available"
-    );
+    var open = Number(product.qty) || 0;
+    var sackInfo = linkedSackInfo(product);
+    if (open <= 0 && sackInfo) {
+      return (
+        "0 " +
+        Cart.unitLabel(product, 0) +
+        " \u00B7 " +
+        Store.number(sackInfo.sealedSacks) +
+        " " +
+        Store.unitLabel(sackInfo.linkedSack.unit, sackInfo.sealedSacks) +
+        " sealed"
+      );
+    }
+    if (sackInfo) {
+      return (
+        Store.number(open) +
+        " " +
+        Cart.unitLabel(product, open) +
+        " open \u00B7 " +
+        Store.number(sackInfo.sealedSacks) +
+        " " +
+        Store.unitLabel(sackInfo.linkedSack.unit, sackInfo.sealedSacks) +
+        " sealed"
+      );
+    }
+    return Store.number(open) + " " + Cart.unitLabel(product, open) + " available";
   }
 
   function renderProducts() {
@@ -223,23 +189,41 @@
 
     host.innerHTML = products
       .map(function (product) {
-        var out = Number(product.qty) <= 0;
-        var priceLabel = product.sellByWeight
-          ? Store.money(product.price) +
-            ' <small>/ ' +
-            UI.escape(unitLabel(product, 1)) +
-            "</small>"
-          : Store.money(product.price);
+        var open = Number(product.qty) || 0;
+        var sackInfo = linkedSackInfo(product);
+        var needsOpen = open <= 0 && !!sackInfo;
+        var out = open <= 0 && !sackInfo;
+        var priceLabel =
+          Store.money(product.price) +
+          ' <small>/ ' +
+          UI.escape(Cart.unitLabel(product, 1)) +
+          "</small>";
+        var addIcon = needsOpen
+          ? "bi-box-seam"
+          : product.sellByWeight
+            ? "bi-basket"
+            : "bi-plus-lg";
+        var openBtn = sackInfo
+          ? '<button type="button" class="pos-product__open" data-open-sack="' +
+            UI.escape(product.id) +
+            '"><i class="bi bi-box-seam" aria-hidden="true"></i> ' +
+            (needsOpen ? "Open sack" : "Open another sack") +
+            "</button>"
+          : "";
         return (
-          '<button class="pos-product' +
+          '<div class="pos-product' +
           (out ? " is-disabled" : "") +
-          '" type="button" data-product-id="' +
+          '" role="button" tabindex="' +
+          (out ? "-1" : "0") +
+          '" data-product-id="' +
           UI.escape(product.id) +
-          '"' +
-          (out ? ' disabled aria-disabled="true"' : "") +
-          ">" +
-          '<span class="pos-product__add"><i class="bi ' +
-          (product.sellByWeight ? "bi-basket" : "bi-plus-lg") +
+          '" aria-disabled="' +
+          (out ? "true" : "false") +
+          '">' +
+          '<span class="pos-product__add"' +
+          (needsOpen ? ' title="Open a sack into retail kg"' : "") +
+          '><i class="bi ' +
+          addIcon +
           '" aria-hidden="true"></i></span>' +
           '<span class="pos-product__img"><img src="' +
           Store.productImage(product) +
@@ -257,251 +241,12 @@
           '<span class="pos-product__stock">' +
           UI.escape(stockLine(product)) +
           "</span>" +
+          openBtn +
           "</span>" +
-          "</button>"
+          "</div>"
         );
       })
       .join("");
-  }
-
-  /* --------------------------------- Cart --------------------------------- */
-
-  function renderCart() {
-    var host = $("posCartItems");
-    if (!host) return;
-
-    if (!state.cart.length) {
-      host.innerHTML =
-        '<div class="pos-cart__empty">' +
-        '<span class="pos-cart__empty-icon"><i class="bi bi-basket2" aria-hidden="true"></i></span>' +
-        '<strong>Your cart is empty</strong>' +
-        '<span>Tap a product from the catalog to start a sale.</span>' +
-        "</div>";
-    } else {
-      host.innerHTML = state.cart
-        .map(function (line) {
-          var product = Store.findProduct(line.productId);
-          if (!product) return "";
-          var step = stepFor(product);
-          var inputStep = product.sellByWeight ? "0.1" : "1";
-          return (
-            '<div class="cart-line" data-line="' +
-            UI.escape(product.id) +
-            '">' +
-            '<img src="' +
-            Store.productImage(product) +
-            '" alt="" width="38" height="38">' +
-            '<span class="min-w-0">' +
-            '<span class="cart-line__name">' +
-            UI.escape(product.name) +
-            "</span>" +
-            '<span class="cart-line__meta">' +
-            Store.money(product.price) +
-            " / " +
-            UI.escape(unitLabel(product, 1)) +
-            "</span>" +
-            "</span>" +
-            '<span class="cart-line__qty">' +
-            '<button type="button" data-cart="dec" data-step="' +
-            step +
-            '" aria-label="Decrease quantity">&minus;</button>' +
-            '<input type="number" min="' +
-            (product.sellByWeight ? "0.1" : "1") +
-            '" step="' +
-            inputStep +
-            '" value="' +
-            line.qty +
-            '" data-cart="input" aria-label="Quantity for ' +
-            UI.escape(product.name) +
-            '">' +
-            '<button type="button" data-cart="inc" data-step="' +
-            step +
-            '" aria-label="Increase quantity">+</button>' +
-            "</span>" +
-            '<span class="cart-line__total text-tabular">' +
-            Store.money(line.qty * Number(product.price)) +
-            "</span>" +
-            '<button class="cart-line__remove" type="button" data-cart="remove" aria-label="Remove ' +
-            UI.escape(product.name) +
-            '" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>' +
-            "</div>"
-          );
-        })
-        .join("");
-    }
-
-    if ($("posCartCount")) {
-      var count = state.cart.length;
-      $("posCartCount").textContent =
-        count + (count === 1 ? " item" : " items");
-    }
-
-    renderSummary();
-  }
-
-  function renderSummary() {
-    var subtotalValue = subtotal();
-    var totalValue = total();
-
-    if ($("posSubtotal")) $("posSubtotal").textContent = Store.money(subtotalValue);
-    if ($("posTotal")) $("posTotal").textContent = Store.money(totalValue);
-    if ($("posCheckoutTotal")) $("posCheckoutTotal").textContent = Store.money(totalValue);
-
-    renderChange();
-
-    if ($("posCheckout")) {
-      $("posCheckout").disabled = state.cart.length === 0;
-    }
-    if ($("posClearCart")) {
-      $("posClearCart").disabled = state.cart.length === 0;
-    }
-
-    var itemCount = state.cart.length;
-    if ($("posMobileCount")) $("posMobileCount").textContent = String(itemCount);
-    if ($("posMobileTotal")) $("posMobileTotal").textContent = Store.money(totalValue);
-    if ($("posMobileLabel")) {
-      $("posMobileLabel").textContent = itemCount
-        ? itemCount + (itemCount === 1 ? " item in cart" : " items in cart")
-        : "Cart is empty";
-    }
-    if ($("posMobileJump")) {
-      $("posMobileJump").disabled = itemCount === 0;
-    }
-    if ($("posMobileBar")) {
-      var bar = $("posMobileBar");
-      bar.classList.toggle("is-visible", itemCount > 0);
-      document.body.classList.toggle("pos-has-mobile-cart", itemCount > 0);
-      if (itemCount > lastCartCount) {
-        bar.classList.remove("is-bump");
-        void bar.offsetWidth;
-        bar.classList.add("is-bump");
-      }
-    }
-    lastCartCount = itemCount;
-  }
-
-  function renderChange() {
-    var cashRow = $("posCashRow");
-    var changeBox = $("posChange");
-    var changeValue = $("posChangeValue");
-    var gcashNote = $("posGcashNote");
-    if (!changeBox || !changeValue) return;
-
-    var isCash = paymentMethod() === "Cash";
-    if (cashRow) cashRow.classList.toggle("d-none", !isCash);
-    if (gcashNote) gcashNote.classList.toggle("d-none", isCash);
-
-    if (!isCash) {
-      changeBox.classList.remove("is-short");
-      changeValue.textContent = "\u2014";
-      return;
-    }
-
-    var change = round(cashReceived() - total());
-    changeBox.classList.toggle("is-short", change < 0);
-    changeValue.textContent = Store.money(Math.max(0, change));
-  }
-
-  function setCartQty(productId, qty) {
-    var product = Store.findProduct(productId);
-    var line = cartLine(productId);
-    if (!product || !line) return;
-
-    var max = Number(product.qty) || 0;
-    var minimum = product.sellByWeight ? 0.1 : 1;
-    var next = product.sellByWeight ? roundWeight(qty) : Math.floor(qty);
-
-    if (next <= 0) {
-      removeLine(productId);
-      return;
-    }
-
-    if (next > max) {
-      next = max;
-      UI.toast(
-        "Only " +
-          Store.number(max) +
-          " " +
-          unitLabel(product, max) +
-          " of " +
-          product.name +
-          " is available.",
-        { type: "warning", title: "Not enough stock" }
-      );
-    }
-
-    if (next < minimum) next = minimum;
-    if (!product.sellByWeight) next = Math.round(next);
-
-    line.qty = next;
-    renderCart();
-  }
-
-  function addToCart(productId, qty) {
-    var product = Store.findProduct(productId);
-    if (!product) return;
-
-    var amount = product.sellByWeight ? roundWeight(qty) : Math.max(1, Math.floor(qty));
-    if (!amount || amount <= 0) return;
-
-    var existing = cartLine(productId);
-    var next = (existing ? existing.qty : 0) + amount;
-    var available = Number(product.qty) || 0;
-
-    if (next > available) {
-      UI.toast(
-        "Only " +
-          Store.number(available) +
-          " " +
-          unitLabel(product, available) +
-          " of " +
-          product.name +
-          " is available.",
-        { type: "warning", title: "Not enough stock" }
-      );
-      return;
-    }
-
-    if (existing) {
-      existing.qty = product.sellByWeight ? roundWeight(next) : next;
-    } else {
-      state.cart.push({ productId: productId, qty: amount });
-    }
-
-    renderCart();
-    UI.toast(
-      product.name +
-        " added (" +
-        Store.number(amount) +
-        " " +
-        unitLabel(product, amount) +
-        ").",
-      { type: "success", title: "Added to cart", delay: 2200 }
-    );
-  }
-
-  function removeLine(productId) {
-    state.cart = state.cart.filter(function (line) {
-      return line.productId !== productId;
-    });
-    renderCart();
-  }
-
-  function clearCart(silent) {
-    state.cart = [];
-    var discount = $("posDiscount");
-    if (discount) discount.value = "0";
-    var cash = $("posCash");
-    if (cash) cash.value = "";
-    var customer = $("posCustomer");
-    if (customer) customer.value = "Walk-in Customer";
-    var payment = $("posPayment");
-    if (payment) payment.value = "Cash";
-    syncChoiceGroup("posPaymentGroup", "Cash");
-    renderCart();
-    if (!silent) {
-      UI.toast("The current sale was cleared.", { type: "info", delay: 2000 });
-    }
   }
 
   /* ---------------------------- Weight selection -------------------------- */
@@ -517,13 +262,12 @@
     return isFinite(value) ? Math.max(0, value) : 0;
   }
 
-  // Peso amounts are converted at the product's per-kilogram price.
   function selectedWeight() {
     var amount = enteredAmount();
     if (weightMode() !== "peso") return amount;
     var product = weightProductId ? Store.findProduct(weightProductId) : null;
     var price = product ? Number(product.price) : 0;
-    return price > 0 ? roundWeight(amount / price) : 0;
+    return price > 0 ? Cart.roundWeight(amount / price) : 0;
   }
 
   function renderWeightPresets() {
@@ -570,20 +314,33 @@
     var isPeso = weightMode() === "peso";
     var amount = enteredAmount();
     var weight = selectedWeight();
-    var existing = cartQty(product.id);
-    var available = Number(product.qty) || 0;
+    var existing = cart.cartQty(product.id);
+    var stockInfo = cart.availableForCart(product);
+    var available = stockInfo.max;
     var input = $("weightInput");
     var addButton = $("weightAdd");
     var error = $("weightError");
 
     if ($("weightRate")) {
-      $("weightRate").textContent =
+      var rateText =
         Store.money(product.price) +
         " per " +
-        unitLabel(product, 1) +
+        Cart.unitLabel(product, 1) +
         (isPeso && weight > 0
-          ? " \u2248 " + Store.number(roundWeight(weight)) + " kg"
+          ? " \u2248 " + Store.number(Cart.roundWeight(weight)) + " kg"
           : "");
+      if (
+        stockInfo.sealedSacks > 0 &&
+        stockInfo.sackWeight > 0 &&
+        weight + existing > stockInfo.open + 0.000001 &&
+        weight + existing <= available + 0.000001
+      ) {
+        var neededSacks = Math.ceil(
+          (weight + existing - stockInfo.open - 0.000001) / stockInfo.sackWeight
+        );
+        rateText += " \u00B7 auto-opens " + neededSacks + " sack(s)";
+      }
+      $("weightRate").textContent = rateText;
     }
     if ($("weightTotal")) {
       $("weightTotal").textContent = Store.money(
@@ -601,17 +358,18 @@
       input.setAttribute("aria-invalid", valid ? "false" : "true");
     }
     if (error) {
-      error.textContent = isPeso && amount < MIN_PESO_SALE
-        ? "Minimum sale amount is ₱" + MIN_PESO_SALE + "."
-        : weight + existing > available
-          ? "Only " +
-            Store.number(Math.max(0, roundWeight(available - existing))) +
-            " " +
-            unitLabel(product, available - existing) +
-            " can be added to this cart."
-          : isPeso
-            ? "Enter a peso amount greater than zero."
-            : "Enter a weight greater than zero.";
+      error.textContent =
+        isPeso && amount < MIN_PESO_SALE
+          ? "Minimum sale amount is ₱" + MIN_PESO_SALE + "."
+          : weight + existing > available
+            ? "Only " +
+              Store.number(Math.max(0, Cart.roundWeight(available - existing))) +
+              " " +
+              Cart.unitLabel(product, available - existing) +
+              " can be added to this cart."
+            : isPeso
+              ? "Enter a peso amount greater than zero."
+              : "Enter a weight greater than zero.";
       error.style.display = valid ? "none" : "block";
     }
     if (addButton) addButton.disabled = !valid;
@@ -627,22 +385,37 @@
     if (!product) return;
     weightProductId = productId;
 
+    var stockInfo = cart.availableForCart(product);
     if ($("weightName")) $("weightName").textContent = product.name;
     if ($("weightMeta")) {
-      $("weightMeta").textContent =
+      var meta =
         Store.money(product.price) +
         " per " +
-        unitLabel(product, 1) +
+        Cart.unitLabel(product, 1) +
         " \u00B7 " +
-        Store.number(product.qty) +
+        Store.number(stockInfo.open) +
         " " +
-        unitLabel(product) +
-        " available";
+        Cart.unitLabel(product, stockInfo.open) +
+        " open";
+      if (stockInfo.sealedSacks > 0 && stockInfo.sackWeight > 0) {
+        meta +=
+          " + " +
+          Store.number(stockInfo.sealedSacks) +
+          " sack(s) (" +
+          Store.number(stockInfo.sackWeight) +
+          " kg/sack)";
+      }
+      $("weightMeta").textContent = meta;
     }
     var image = $("weightProduct") ? $("weightProduct").querySelector("img") : null;
     if (image) image.src = Store.productImage(product);
 
-    syncChoiceGroup("weightModeGroup", weightMode());
+    var sackBtn = $("weightOpenSackBtn");
+    if (sackBtn) {
+      sackBtn.classList.toggle("d-none", !linkedSackInfo(product));
+    }
+
+    Cart.syncChoiceGroup("weightModeGroup", weightMode());
     syncWeightModeUI();
     renderWeightPreview();
     bootstrap.Modal.getOrCreateInstance($("weightModal")).show();
@@ -654,8 +427,8 @@
 
     var amount = enteredAmount();
     var weight = selectedWeight();
-    var existing = cartQty(product.id);
-    var available = Number(product.qty) || 0;
+    var existing = cart.cartQty(product.id);
+    var available = cart.availableForCart(product).max;
 
     if (
       weight <= 0 ||
@@ -666,162 +439,18 @@
       return;
     }
 
-    addToCart(product.id, weight);
-    bootstrap.Modal.getOrCreateInstance($("weightModal")).hide();
-    weightProductId = null;
-  }
-
-  /* -------------------------------- Receipt ------------------------------- */
-
-  function receiptRow(label, value, className) {
-    return (
-      '<div class="receipt__row' +
-      (className ? " " + className : "") +
-      '"><span>' +
-      label +
-      "</span><span>" +
-      value +
-      "</span></div>"
-    );
-  }
-
-  function receiptValues(txn, tendered, change) {
-    if (txn.payment !== "Cash") return { paid: null, change: null };
-    var paid = tendered != null ? tendered : Number(txn.amountTendered) || 0;
-    if (paid <= 0) return { paid: null, change: null };
-    var due = change != null ? change : Number(txn.changeDue);
-    if (!isFinite(due)) due = paid - Number(txn.total || 0);
-    return { paid: paid, change: Math.max(0, due) };
-  }
-
-  function receiptBody(txn, tendered, change) {
-    var settings = Store.data.settings;
-    var cash = receiptValues(txn, tendered, change);
-    var items = (txn.items || [])
-      .map(function (item) {
-        return (
-          '<div class="receipt__item">' +
-          '<div class="receipt__item-name">' +
-          UI.escape(item.name) +
-          "</div>" +
-          receiptRow(
-            Store.number(item.qty) +
-              " " +
-              UI.escape(Store.unitLabel(item.unit || "", item.qty)) +
-              " &times; " +
-              Store.money(item.price),
-            Store.money(item.qty * item.price)
-          ) +
-          "</div>"
-        );
-      })
-      .join("");
-
-    return (
-      '<div class="receipt">' +
-      '<div class="receipt__brand">' +
-      '<img src="/guinhawa_system/assets/images/guinhawa-logo.png" alt="" width="52" height="52">' +
-      "<div><strong>GUINHAWA POULTRY SUPPLY</strong>" +
-      "<span>" +
-      UI.escape(settings.address || "") +
-      "</span><span>" +
-      UI.escape(settings.phone || "") +
-      "</span></div>" +
-      "</div>" +
-      '<div class="receipt__title">SALES RECEIPT</div>' +
-      '<div class="receipt__divider"></div>' +
-      receiptRow("Transaction no.", UI.escape(txn.invoice)) +
-      receiptRow("Date &amp; time", UI.escape(Store.formatDateTime(txn.date))) +
-      receiptRow("Cashier", UI.escape(txn.cashier || "-")) +
-      receiptRow("Customer", UI.escape(txn.customer || "Walk-in Customer")) +
-      receiptRow("Order type", UI.escape(txn.orderType || "Walk-in")) +
-      '<div class="receipt__divider"></div>' +
-      '<div class="receipt__head"><span>ITEM / QTY &times; PRICE</span><span>AMOUNT</span></div>' +
-      items +
-      '<div class="receipt__divider"></div>' +
-      receiptRow("Subtotal", Store.money(txn.subtotal)) +
-      (Number(txn.discount) > 0
-        ? receiptRow("Discount", "&minus;" + Store.money(txn.discount))
-        : "") +
-      receiptRow("Payment method", UI.escape(txn.payment || "Cash")) +
-      receiptRow("TOTAL AMOUNT", Store.money(txn.total), "receipt__row--total") +
-      (cash.paid != null
-        ? '<div class="receipt__divider"></div>' +
-          receiptRow("Amount received", Store.money(cash.paid)) +
-          receiptRow("Change", Store.money(cash.change))
-        : "") +
-      '<div class="receipt__divider"></div>' +
-      '<div class="receipt__foot">' +
-      UI.escape(settings.receiptFooter || "Thank you for your business!") +
-      "<br>Sales receipt &middot; no tax computation" +
-      "</div>" +
-      "</div>"
-    );
-  }
-
-  function receiptHTML(txn, tendered, change) {
-    return receiptBody(txn, tendered, change);
-  }
-
-  function showReceipt(txn, tendered, change) {
-    if (!txn) return;
-    lastSale = { transaction: txn, tendered: tendered, change: change };
-
-    if ($("posReceiptTitle")) $("posReceiptTitle").textContent = txn.invoice;
-    if ($("posReceiptSub")) {
-      $("posReceiptSub").innerHTML =
-        Store.formatDateTime(txn.date) +
-        " &middot; " +
-        UI.statusBadge(
-          txn.status,
-          txn.status === "Completed" ? "success" : "warning"
-        );
+    if (cart.addToCart(product.id, weight)) {
+      bootstrap.Modal.getOrCreateInstance($("weightModal")).hide();
+      weightProductId = null;
     }
-    if ($("posReceiptBody")) {
-      $("posReceiptBody").innerHTML = receiptHTML(txn, tendered, change);
-    }
-
-    bootstrap.Modal.getOrCreateInstance($("posReceiptModal")).show();
   }
 
-  function printReceipt() {
-    if (!lastSale || !lastSale.transaction) return;
-    var txn = lastSale.transaction;
-    var win = window.open("", "_blank", "width=420,height=720");
-    if (!win) {
-      UI.toast("Allow pop-ups to print the receipt.", { type: "warning" });
-      return;
-    }
-    var style =
-      "@page{size:80mm auto;margin:0}" +
-      "*{box-sizing:border-box}" +
-      "body{font-family:'Courier New',Consolas,monospace;font-size:12px;line-height:1.4;color:#111;margin:0 auto;padding:6mm;width:80mm;background:#fff}" +
-      ".receipt{width:100%}" +
-      ".receipt__brand{display:flex;align-items:center;gap:8px;text-align:left}" +
-      ".receipt__brand img{width:44px;height:44px;object-fit:contain}" +
-      ".receipt__brand strong{display:block;font-size:13px;letter-spacing:.4px}" +
-      ".receipt__brand span{display:block;font-size:9px;color:#444}" +
-      ".receipt__title{text-align:center;font-weight:700;letter-spacing:1px;margin:6px 0}" +
-      ".receipt__divider{border-top:1px dashed #555;margin:6px 0}" +
-      ".receipt__row{display:flex;justify-content:space-between;gap:8px;font-size:11px;margin:2px 0}" +
-      ".receipt__row span:last-child{text-align:right;white-space:nowrap}" +
-      ".receipt__head{display:flex;justify-content:space-between;font-size:9px;font-weight:700;border-bottom:1px solid #999;padding-bottom:3px}" +
-      ".receipt__item{margin:4px 0}" +
-      ".receipt__item-name{font-size:11px;font-weight:600}" +
-      ".receipt__foot{text-align:center;font-size:10px;margin-top:8px}" +
-      "@media print{body{padding:4mm}.no-print{display:none}}";
-    win.document.write(
-      "<!DOCTYPE html><html><head><meta charset='utf-8'><title>" +
-        UI.escape(txn.invoice) +
-        "</title><style>" +
-        style +
-        "</style></head><body>" +
-        receiptBody(txn, lastSale.tendered, lastSale.change) +
-        "<script>window.addEventListener('load',function(){window.focus();window.print()});<\/script>" +
-        "</body></html>"
-    );
-    win.document.close();
-    win.focus();
+  function promptAndOpenSack(product, openWeightAfter) {
+    openSackModal.open(product, function (freshKg) {
+      if (openWeightAfter && freshKg && Number(freshKg.qty) > 0) {
+        openWeight(freshKg.id);
+      }
+    });
   }
 
   /* ----------------------------- Recent sales ----------------------------- */
@@ -878,137 +507,7 @@
       .join("");
   }
 
-  /* ------------------------------- Checkout ------------------------------- */
-
-  function completeSale() {
-    if (!state.cart.length) {
-      UI.toast("Add at least one product before completing the sale.", {
-        type: "warning",
-        title: "Cart is empty",
-      });
-      if ($("posSearch")) $("posSearch").focus();
-      return;
-    }
-
-    // Final stock check against the latest loaded state. The server validates
-    // again inside the checkout transaction, but this catches stale carts.
-    for (var i = 0; i < state.cart.length; i++) {
-      var cartItem = state.cart[i];
-      var cartProduct = Store.findProduct(cartItem.productId);
-      if (!cartProduct) {
-        UI.toast("A product in this cart is no longer available.", {
-          type: "danger",
-          title: "Catalog changed",
-        });
-        renderProducts();
-        return;
-      }
-      var available = Number(cartProduct.qty) || 0;
-      if (cartItem.qty > available + 0.000001) {
-        UI.toast(
-          "Only " +
-            Store.number(available) +
-            " " +
-            unitLabel(cartProduct, available) +
-            " of " +
-            cartProduct.name +
-            " is available.",
-          { type: "danger", title: "Not enough stock" }
-        );
-        renderProducts();
-        return;
-      }
-    }
-
-    var method = paymentMethod();
-    var amountDue = total();
-    var tendered = method === "Cash" ? cashReceived() : null;
-
-    if (amountDue < MIN_PESO_SALE) {
-      UI.toast("The minimum sale amount is \u20B1" + MIN_PESO_SALE + ".", {
-        type: "warning",
-        title: "Below minimum",
-      });
-      return;
-    }
-
-    if (method === "Cash" && tendered < amountDue) {
-      if ($("posChange")) $("posChange").classList.add("is-short");
-      UI.toast(
-        "Cash received (" +
-          Store.money(tendered) +
-          ") is less than the total (" +
-          Store.money(amountDue) +
-          ").",
-        { type: "danger", title: "Insufficient cash" }
-      );
-      if ($("posCash")) $("posCash").focus();
-      return;
-    }
-
-    var button = $("posCheckout");
-    UI.busy(button, true, "Completing sale\u2026");
-
-    window.setTimeout(function () {
-      var result = Store.addTransaction({
-        customer: ($("posCustomer") ? $("posCustomer").value.trim() : "") || "Walk-in Customer",
-        cashierId: user() ? user().id : "",
-        payment: method,
-        discount: discountValue(),
-        amountTendered: method === "Cash" ? tendered : amountDue,
-        items: state.cart.map(function (line) {
-          return { productId: line.productId, qty: line.qty };
-        }),
-      });
-
-      UI.busy(button, false);
-
-      if (!result.ok) {
-        UI.toast(result.message, { type: "danger", title: "Sale not recorded" });
-        return;
-      }
-
-      var change = method === "Cash" ? round(tendered - amountDue) : null;
-
-      clearCart(true);
-      renderProducts();
-      renderRecentSales();
-      renderSummary();
-
-      UI.toast(
-        result.transaction.invoice +
-          " completed for " +
-          Store.money(result.transaction.total) +
-          ".",
-        { type: "success", title: "Sale recorded", delay: 4000 }
-      );
-
-      window.setTimeout(function () {
-        showReceipt(result.transaction, tendered, change);
-      }, 320);
-    }, 480);
-  }
-
   /* -------------------------------- Events -------------------------------- */
-
-  function fillCustomers() {
-    var list = $("posCustomerOptions");
-    if (!list) return;
-    var seen = {};
-    var names = [];
-    Store.data.transactions.forEach(function (txn) {
-      var name = String(txn.customer || "").trim();
-      if (!name || seen[name.toLowerCase()]) return;
-      seen[name.toLowerCase()] = true;
-      names.push(name);
-    });
-    list.innerHTML = names
-      .slice(0, 12)
-      .map(function (name) {
-        return '<option value="' + UI.escape(name) + '"></option>';
-      })
-      .join("");
-  }
 
   function bindEvents() {
     if ($("posSearch")) {
@@ -1030,107 +529,61 @@
 
     if ($("posGrid")) {
       $("posGrid").addEventListener("click", function (event) {
-        var button = event.target.closest("[data-product-id]");
-        if (!button || button.disabled) return;
-        var product = Store.findProduct(button.getAttribute("data-product-id"));
+        var openBtn = event.target.closest("[data-open-sack]");
+        if (openBtn) {
+          event.stopPropagation();
+          var targetProduct = Store.findProduct(openBtn.getAttribute("data-open-sack"));
+          if (targetProduct) {
+            promptAndOpenSack(targetProduct, Number(targetProduct.qty) <= 0);
+          }
+          return;
+        }
+        var card = event.target.closest("[data-product-id]");
+        if (!card || card.getAttribute("aria-disabled") === "true") return;
+        var product = Store.findProduct(card.getAttribute("data-product-id"));
         if (!product) return;
         if (Number(product.qty) <= 0) {
-          UI.toast(product.name + " is out of stock.", { type: "warning" });
+          if (linkedSackInfo(product)) {
+            promptAndOpenSack(product, true);
+          } else {
+            UI.toast(product.name + " is out of stock.", { type: "warning" });
+          }
           return;
         }
         if (product.sellByWeight) {
           openWeight(product.id);
         } else {
-          addToCart(product.id, 1);
+          cart.addToCart(product.id, 1);
         }
+      });
+
+      $("posGrid").addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        if (event.target.closest("[data-open-sack]")) return;
+        var card = event.target.closest("[data-product-id]");
+        if (!card) return;
+        event.preventDefault();
+        card.click();
       });
     }
 
-    if ($("posCartItems")) {
-      $("posCartItems").addEventListener("click", function (event) {
-        var button = event.target.closest("[data-cart]");
-        if (!button) return;
-        var lineEl = button.closest("[data-line]");
-        if (!lineEl) return;
-        var productId = lineEl.getAttribute("data-line");
-        var line = cartLine(productId);
-        if (!line) return;
-        var action = button.getAttribute("data-cart");
-
-        if (action === "remove") {
-          removeLine(productId);
-        } else if (action === "inc") {
-          setCartQty(productId, line.qty + Number(button.getAttribute("data-step") || 1));
-        } else if (action === "dec") {
-          setCartQty(productId, line.qty - Number(button.getAttribute("data-step") || 1));
-        }
-      });
-
-      $("posCartItems").addEventListener("input", function (event) {
-        var input = event.target.closest('[data-cart="input"]');
-        if (!input) return;
-        var lineEl = input.closest("[data-line]");
-        if (!lineEl) return;
-        setCartQty(lineEl.getAttribute("data-line"), Number(input.value));
-      });
-    }
-
-    if ($("posClearCart")) {
-      $("posClearCart").addEventListener("click", function () {
-        if (!state.cart.length) {
-          UI.toast("The cart is already empty.", { type: "info", delay: 1800 });
-          return;
-        }
-        UI.confirm({
-          title: "Clear the current sale?",
-          message: "All items, the discount, and any cash entered will be removed from this cart.",
-          confirmLabel: "Clear cart",
-          variant: "danger",
-          icon: "bi-trash3",
-        }).then(function (confirmed) {
-          if (confirmed) clearCart();
+    if ($("weightOpenSackBtn")) {
+      $("weightOpenSackBtn").addEventListener("click", function () {
+        var product = weightProductId ? Store.findProduct(weightProductId) : null;
+        if (!product) return;
+        var reopenId = product.id;
+        bootstrap.Modal.getOrCreateInstance($("weightModal")).hide();
+        openSackModal.open(product, function () {
+          openWeight(reopenId);
         });
       });
     }
 
-    if ($("posDiscount")) {
-      $("posDiscount").addEventListener("input", renderSummary);
-      $("posDiscount").addEventListener("blur", function () {
-        var value = Number(this.value);
-        var cap = subtotal();
-        if (!isFinite(value) || value < 0) value = 0;
-        this.value = String(Math.min(round(value), cap));
-        renderSummary();
-      });
-    }
-
-    if ($("posMobileJump")) {
-      $("posMobileJump").addEventListener("click", function () {
-        var cart = document.querySelector(".pos-cart");
-        if (!cart) return;
-        cart.scrollIntoView({ behavior: "smooth", block: "start" });
-        cart.classList.add("is-flash");
-        window.setTimeout(function () {
-          cart.classList.remove("is-flash");
-        }, 1200);
-      });
-    }
-
-    bindChoiceGroup("posPaymentGroup", "posPayment", renderChange);
-    bindChoiceGroup("weightModeGroup", "weightMode", function () {
+    Cart.bindChoiceGroup("weightModeGroup", "weightMode", function () {
       syncWeightModeUI();
       renderWeightPreview();
     });
 
-    if ($("posCash")) {
-      $("posCash").addEventListener("input", renderChange);
-    }
-
-    if ($("posCheckout")) {
-      $("posCheckout").addEventListener("click", completeSale);
-    }
-
-    // Weight modal
     if ($("weightPresets")) {
       $("weightPresets").addEventListener("click", function (event) {
         var button = event.target.closest("[data-weight]");
@@ -1151,10 +604,6 @@
       });
     }
 
-    // Receipt printing and history
-    if ($("posPrintReceipt")) {
-      $("posPrintReceipt").addEventListener("click", printReceipt);
-    }
     if ($("cashierSalesBody")) {
       $("cashierSalesBody").addEventListener("click", function (event) {
         var button = event.target.closest("[data-receipt]");
@@ -1162,7 +611,7 @@
         var txn = Store.data.transactions.find(function (item) {
           return item.id === button.getAttribute("data-receipt");
         });
-        if (txn) showReceipt(txn, null, null);
+        if (txn) cart.showReceipt(txn, null, null);
       });
     }
   }
@@ -1179,13 +628,11 @@
       });
     }
 
-    fillCustomers();
-    syncChoiceGroup("posPaymentGroup", paymentMethod());
-    syncChoiceGroup("weightModeGroup", weightMode());
+    cart.init();
+    Cart.syncChoiceGroup("weightModeGroup", weightMode());
     syncWeightModeUI();
     renderCategories();
     renderProducts();
-    renderCart();
     renderRecentSales();
     bindEvents();
 

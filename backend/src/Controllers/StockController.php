@@ -29,6 +29,27 @@ final class StockController
         Http::json(['state' => StateRepository::snapshot($actor)]);
     }
 
+    public static function openSack(): never
+    {
+        $actor = Auth::requireRole(['admin', 'inventory-staff', 'counter-staff']);
+        $body = Http::body();
+        $productId = Validator::integer($body['product_id'] ?? 0, 'Product');
+        $count = isset($body['quantity']) ? Validator::integer($body['quantity'], 'Sacks to open', 1, 1000) : 1;
+        $kgPerSack = null;
+        if (isset($body['kg_per_sack']) && $body['kg_per_sack'] !== '' && $body['kg_per_sack'] !== null) {
+            $kgPerSack = Validator::number($body['kg_per_sack'], 'Kg per sack', 0.1, 1000);
+        }
+
+        $opened = Database::transaction(static function () use ($productId, $count, $actor, $kgPerSack): array {
+            return Inventory::openSack($productId, $count, $actor, 'Opened at counter', $kgPerSack);
+        });
+
+        Http::json([
+            'state' => StateRepository::snapshot($actor),
+            'opened' => $opened,
+        ]);
+    }
+
     public static function stockOut(): never
     {
         $actor = Auth::requireRole(['admin', 'inventory-staff']);

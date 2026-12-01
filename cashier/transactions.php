@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
 </head>
 <body data-area="cashier" data-page="transactions">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -38,7 +38,10 @@
             <i class="bi bi-download" aria-hidden="true"></i> Export CSV
           </button>
           <a class="btn btn-outline-app" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('cashier/index.php')) ?>">
-            <i class="bi bi-cart3" aria-hidden="true"></i> Open POS
+            <i class="bi bi-cart3" aria-hidden="true"></i> Retail / POS
+          </a>
+          <a class="btn btn-outline-app" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('cashier/sacks.php')) ?>">
+            <i class="bi bi-bag" aria-hidden="true"></i> Sacks / Whole Bags
           </a>
           <button class="btn btn-brand" type="button" id="newSaleBtn">
             <i class="bi bi-cart-plus" aria-hidden="true"></i> New sale
@@ -48,28 +51,28 @@
 
       <div class="row g-3 mb-3">
         <div class="col-6 col-xl-3">
-          <div class="summary-tile">
+          <div class="summary-tile h-100">
             <span class="summary-tile__label">Today&rsquo;s sales</span>
             <span class="summary-tile__value" id="statTodaySales">&mdash;</span>
             <span class="summary-tile__meta text-app-muted" id="metaTodaySales" style="font-size:.8rem"></span>
           </div>
         </div>
         <div class="col-6 col-xl-3">
-          <div class="summary-tile">
+          <div class="summary-tile h-100">
             <span class="summary-tile__label">Today&rsquo;s transactions</span>
             <span class="summary-tile__value" id="statTodayCount">&mdash;</span>
             <span class="summary-tile__meta text-app-muted" id="metaTodayCount" style="font-size:.8rem"></span>
           </div>
         </div>
         <div class="col-6 col-xl-3">
-          <div class="summary-tile">
+          <div class="summary-tile h-100">
             <span class="summary-tile__label">Average sale &middot; 30 days</span>
             <span class="summary-tile__value" id="statAverage">&mdash;</span>
             <span class="summary-tile__meta text-app-muted" style="font-size:.8rem">Completed transactions only</span>
           </div>
         </div>
         <div class="col-6 col-xl-3">
-          <div class="summary-tile">
+          <div class="summary-tile h-100">
             <span class="summary-tile__label">Pending payments</span>
             <span class="summary-tile__value" id="statPending">&mdash;</span>
             <span class="summary-tile__meta text-app-muted" id="metaPending" style="font-size:.8rem"></span>
@@ -84,25 +87,22 @@
               <i class="bi bi-search" aria-hidden="true"></i>
               <input class="form-control" type="search" id="transactionSearch" placeholder="Search invoice, customer, cashier, or product" aria-label="Search transactions">
             </div>
-            <select class="form-select" id="transactionStatus" aria-label="Filter by status" style="max-width:160px">
+            <select class="form-select" id="transactionStatus" aria-label="Filter by status" style="max-width:155px">
               <option value="">All statuses</option>
               <option value="Completed">Completed</option>
               <option value="Pending">Pending</option>
               <option value="Refunded">Refunded</option>
               <option value="Void">Void</option>
             </select>
-            <select class="form-select" id="transactionPayment" aria-label="Filter by payment method" style="max-width:170px">
+            <select class="form-select" id="transactionPayment" aria-label="Filter by payment method" style="max-width:155px">
               <option value="">All payments</option>
               <option value="Cash">Cash</option>
               <option value="GCash">GCash</option>
-              <option value="Maya">Maya</option>
-              <option value="Bank Transfer">Bank transfer</option>
-              <option value="Store Credit">Store credit</option>
             </select>
-            <div class="d-flex align-items-center gap-1">
-              <input class="form-control" type="date" id="transactionFrom" aria-label="From date" style="max-width:150px">
+            <div class="d-flex align-items-center gap-2 flex-nowrap">
+              <input class="form-control" type="date" id="transactionFrom" aria-label="From date" style="width:145px">
               <span class="text-app-muted" style="font-size:.8rem">to</span>
-              <input class="form-control" type="date" id="transactionTo" aria-label="To date" style="max-width:150px">
+              <input class="form-control" type="date" id="transactionTo" aria-label="To date" style="width:145px">
             </div>
             <button class="btn btn-outline-app" type="button" id="clearTransactionFilters">
               <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Clear
@@ -263,9 +263,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=cleanup-20261122-2')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=sales-split-20261201-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/transactions.js?v=sales-split-20261201-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/transactions.js?v=retail-pos-20261201-4')) ?>" defer></script>
 </body>
 </html>

@@ -361,6 +361,37 @@
     });
   }
 
+  function isSackUnit(unit) {
+    return /^(sack|bag)$/i.test(String(unit || ""));
+  }
+
+  function syncDualUnitUI(keepSecondUnit) {
+    var box = $("dualUnitBox");
+    var toggle = $("productHasDualUnit");
+    var fields = $("dualUnitFields");
+    var unitEl = $("productUnit");
+    var secondUnitEl = $("productSecondUnit");
+    var secondQtyEl = $("productSecondQty");
+    if (!box || !toggle || !fields || !unitEl) return;
+
+    var primary = unitEl.value;
+    var eligible = primary === "kg" || isSackUnit(primary);
+    box.classList.toggle("d-none", !eligible);
+    if (!eligible) {
+      toggle.checked = false;
+      fields.classList.add("d-none");
+      return;
+    }
+
+    if (!keepSecondUnit && secondUnitEl) {
+      secondUnitEl.value = primary === "kg" ? "sack" : "kg";
+    }
+    fields.classList.toggle("d-none", !toggle.checked);
+    if (secondQtyEl && secondUnitEl) {
+      secondQtyEl.step = secondUnitEl.value === "kg" ? "0.1" : "1";
+    }
+  }
+
   function syncUnitSteps() {
     var isKg = $("productUnit").value === "kg";
     ["productQty", "productMinStock"].forEach(function (id) {
@@ -375,6 +406,7 @@
           ? "Opening stock in kilograms. Decimals are allowed."
           : "Opening stock for this new product.";
     }
+    syncDualUnitUI(false);
   }
 
   function openModal(productId) {
@@ -386,6 +418,11 @@
     form.reset();
     form.classList.remove("was-validated");
     $("productQty").disabled = false;
+    if ($("productSecondQty")) $("productSecondQty").disabled = false;
+    if ($("productHasDualUnit")) $("productHasDualUnit").checked = false;
+    if ($("productSackWeight")) $("productSackWeight").value = "";
+    if ($("productSecondPrice")) $("productSecondPrice").value = "";
+    if ($("productSecondQty")) $("productSecondQty").value = "0";
 
     fillSelect($("productCategory"), categoryOptions(), "Feeds");
     // Supplier select needs supplier ids as option values.
@@ -401,7 +438,7 @@
       var product = Store.findProduct(productId);
       if (!product) return;
       $("productModalTitle").textContent = "Edit product";
-      $("productName").value = product.name;
+      $("productName").value = product.baseName || product.name;
       $("productSku").value = product.sku;
       fillSelect($("productCategory"), categoryOptions(), product.category);
       $("productUnit").value = product.unit;
@@ -420,6 +457,24 @@
       selectImage(uploadedImagePath || "generic.svg");
       updateImagePreview(uploadedImagePath || Store.productImage(product));
       imageTouched = true;
+
+      var sibling = (Store.data.products || []).find(function (candidate) {
+        return candidate.productId === product.productId && candidate.variant !== product.variant;
+      });
+      if ($("productSackWeight")) {
+        $("productSackWeight").value = product.sackWeightKg > 0 ? String(product.sackWeightKg) : "";
+      }
+      if (sibling && $("productHasDualUnit")) {
+        $("productHasDualUnit").checked = true;
+        if ($("productSecondUnit")) $("productSecondUnit").value = sibling.unit;
+        if ($("productSecondPrice")) $("productSecondPrice").value = sibling.price;
+        if ($("productSecondQty")) {
+          $("productSecondQty").value = sibling.qty;
+          $("productSecondQty").disabled = true;
+        }
+      }
+      syncUnitSteps();
+      syncDualUnitUI(true);
     } else {
       $("productModalTitle").textContent = "Add product";
       $("productQty").value = 0;
@@ -427,10 +482,10 @@
       $("productStatus").value = "Active";
       $("productReceived").value = "";
       selectImage("generic.svg");
-      updateImagePreview("/guinhawa_system/shared/assets/products/generic.svg");
+      updateImagePreview(Store.url("shared/assets/products/generic.svg"));
+      syncUnitSteps();
     }
 
-    syncUnitSteps();
     bootstrap.Modal.getOrCreateInstance($("productModal")).show();
   }
 
@@ -453,6 +508,29 @@
     if (Number($("productPrice").value) < 0) valid = false;
     if (Number($("productMinStock").value) < 0) valid = false;
     if (Number($("productQty").value) < 0) valid = false;
+
+    var hasDual = $("productHasDualUnit") && $("productHasDualUnit").checked;
+    if (hasDual) {
+      var primaryUnit = $("productUnit").value;
+      var secondUnit = $("productSecondUnit") ? $("productSecondUnit").value : "";
+      var sackWeight = Number($("productSackWeight") ? $("productSackWeight").value : 0);
+      var secondPrice = Number($("productSecondPrice") ? $("productSecondPrice").value : 0);
+      if (!secondUnit || secondUnit === primaryUnit) {
+        valid = false;
+        UI.toast("Companion unit must be different from the primary selling unit.", {
+          type: "warning",
+          title: "Invalid companion unit",
+        });
+      } else if (!(sackWeight > 0)) {
+        valid = false;
+        UI.toast("Enter the number of kilograms per sack (e.g. 50) so sacks can open into retail kg.", {
+          type: "warning",
+          title: "Missing kg per sack",
+        });
+      } else if (!(secondPrice >= 0)) {
+        valid = false;
+      }
+    }
 
     form.classList.add("was-validated");
 
@@ -478,6 +556,10 @@
       var number = Math.max(0, Number(value) || 0);
       return isKg ? Store.roundQty(number) : Math.floor(number);
     };
+    var hasDual = !!($("productHasDualUnit") && $("productHasDualUnit").checked);
+    var secondUnit = hasDual && $("productSecondUnit") ? $("productSecondUnit").value : "";
+    var secondIsKg = secondUnit === "kg";
+    var secondQtyRaw = hasDual && $("productSecondQty") ? Math.max(0, Number($("productSecondQty").value) || 0) : 0;
     return {
       name: $("productName").value.trim(),
       sku: $("productSku").value.trim().toUpperCase(),
@@ -487,6 +569,11 @@
       price: Number($("productPrice").value) || 0,
       minStock: whole($("productMinStock").value),
       qty: whole($("productQty").value),
+      hasSecondVariant: hasDual,
+      secondUnit: secondUnit,
+      secondPrice: hasDual && $("productSecondPrice") ? Number($("productSecondPrice").value) || 0 : 0,
+      secondQty: secondIsKg ? Store.roundQty(secondQtyRaw) : Math.floor(secondQtyRaw),
+      sackWeightKg: hasDual && $("productSackWeight") ? Math.max(0, Number($("productSackWeight").value) || 0) : undefined,
       supplierId: $("productSupplier").value,
       status: $("productStatus").value,
       expiry: $("productExpiry").value || "",
@@ -640,6 +727,16 @@
     });
 
     $("productUnit").addEventListener("change", syncUnitSteps);
+    if ($("productHasDualUnit")) {
+      $("productHasDualUnit").addEventListener("change", function () {
+        syncDualUnitUI(true);
+      });
+    }
+    if ($("productSecondUnit")) {
+      $("productSecondUnit").addEventListener("change", function () {
+        syncDualUnitUI(true);
+      });
+    }
 
     $("imagePicker").addEventListener("change", function () {
       imageTouched = true;
