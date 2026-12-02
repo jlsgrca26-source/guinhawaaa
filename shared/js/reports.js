@@ -17,6 +17,7 @@
   var state = {
     start: Store.addDaysISO(-29),
     end: Store.todayISO(),
+    seasonalMonth: ((Number(Store.todayISO().slice(5, 7)) || 12) % 12) + 1,
     tab: "overview",
     requestSeq: 0,
     abortController: null,
@@ -424,6 +425,7 @@
     Store.getAnalyticsAsync(state.start, state.end, {
       compare: true,
       full: true,
+      seasonalMonth: state.seasonalMonth,
       signal: controller ? controller.signal : undefined,
     }).then(function (res) {
       if (seq !== state.requestSeq || res.aborted) return;
@@ -471,65 +473,78 @@
     var meta = $("seasonalProductMeta");
     var note = $("seasonalProductNote");
     var targetMonth = data && data.target_month ? data.target_month : "this month";
+    var targetPeriod = targetMonth + (data && data.target_year ? " " + data.target_year : "");
     if (meta) {
       meta.textContent = data && data.data_through
-        ? "Target month: " + targetMonth + " · completed sales through " + Store.formatDate(data.data_through)
-        : "Historical product demand estimate for " + targetMonth;
+        ? "Recommended for " + targetPeriod + " · completed sales through " + Store.formatDate(data.data_through)
+        : "Seasonal product recommendations for " + targetPeriod;
     }
     if (note) {
       note.textContent =
-        "Displayed quantities are monthly averages per unit. Same-month history is used when available; otherwise, " +
-        "recent trend is shown with low confidence. " +
-        "Quantities stay separated by unit. Estimates are for planning only, not automatic stock orders.";
+        "Products are ranked within each unit by their average completed sales in this month across prior years. " +
+        "Only products with at least two matching seasons are shown, so one-off sales do not drive recommendations. " +
+        "Units stay separate; estimates are for planning only.";
     }
 
     var items = data && Array.isArray(data.items) ? data.items : [];
     if (!items.length) {
       list.innerHTML =
-        '<div class="seasonal-product-empty">No completed product sales were found in the last ' +
-        num(data && data.history_window_months) +
-        " full months, so there is not enough history to estimate demand.</div>";
+        '<div class="seasonal-product-empty">There is not enough repeat sales history for this month yet. ' +
+        "Recommendations appear after a product has sales in at least two matching seasons.</div>";
       return;
     }
 
-    list.innerHTML = items.map(function (item) {
-      var isSeasonal = item.basis === "seasonal";
-      var basisLabel = isSeasonal ? "Same-month history" : "Recent trend";
-      var basisVariant = isSeasonal ? "info" : "warning";
-      var confidence = String(item.confidence || "low").toLowerCase();
-      var confidenceLabel = confidence.charAt(0).toUpperCase() + confidence.slice(1) + " confidence";
-      var confidenceVariant = confidence === "high" ? "success" : confidence === "medium" ? "info" : "warning";
+    var groups = {};
+    var groupOrder = [];
+    items.forEach(function (item) {
       var unit = String(item.unit || "Units");
-      var forecast = Number(item.forecast_quantity) || 0;
-      if (unit === "sacks" && forecast === 1) unit = "sack";
+      var key = unit.toLowerCase();
+      if (!groups[key]) {
+        groups[key] = { unit: unit, items: [] };
+        groupOrder.push(key);
+      }
+      groups[key].items.push(item);
+    });
 
-      var comparison = item.comparison_pct === null || item.comparison_pct === undefined
-        ? "Not enough data for a monthly comparison"
-        : (Number(item.comparison_pct) >= 0 ? "+" : "") +
-          Number(item.comparison_pct).toFixed(1) +
-          "% vs usual monthly demand";
-      var history = isSeasonal
-        ? num(item.seasonal_periods) + " matching months · " + num(item.history_months) + " months of history"
-        : (Number(item.seasonal_periods) > 0
-          ? "No sales in matching months · recent " + num(item.recent_periods) + " complete months used"
-          : "No matching-month periods yet · recent " + num(item.recent_periods) + " complete months used");
+    list.innerHTML = groupOrder.map(function (key) {
+      var group = groups[key];
+      var rows = group.items.map(function (item) {
+        var confidence = String(item.confidence || "low").toLowerCase();
+        var confidenceLabel = confidence.charAt(0).toUpperCase() + confidence.slice(1) + " confidence";
+        var confidenceVariant = confidence === "high" ? "success" : confidence === "medium" ? "info" : "warning";
+        var unit = String(item.unit || "Units");
+        var forecast = Number(item.forecast_quantity) || 0;
+        if (unit === "sacks" && forecast === 1) unit = "sack";
+
+        var seasonalPeriods = Number(item.seasonal_periods) || 0;
+        var salesPeriods = Number(item.seasonal_sales_periods) || 0;
+        var history =
+          "Sold in " + num(salesPeriods) + " of " + num(seasonalPeriods) + " prior " + targetMonth +
+          (seasonalPeriods === 1 ? "" : "s");
+
+        return (
+          '<article class="seasonal-product-row">' +
+          '<div class="seasonal-product-details">' +
+          '<div class="seasonal-product-name">' + UI.escape(item.product_name || "Unnamed product") + "</div>" +
+          '<div class="seasonal-product-meta">' + UI.escape(item.category || "Uncategorised") + "</div>" +
+          '<div class="seasonal-product-meta">' + UI.escape(history) + "</div>" +
+          "</div>" +
+          '<div class="seasonal-product-forecast">' +
+          '<div class="seasonal-product-quantity">~' + UI.escape(qtyStr(forecast)) + " " + UI.escape(unit) + "</div>" +
+          '<div class="seasonal-product-badges">' +
+          UI.statusBadge(confidenceLabel, confidenceVariant) +
+          "</div>" +
+          '<div class="seasonal-product-comparison">Seasonal sales average</div>' +
+          "</div>" +
+          "</article>"
+        );
+      }).join("");
 
       return (
-        '<article class="seasonal-product-row">' +
-        '<div class="seasonal-product-details">' +
-        '<div class="seasonal-product-name">' + UI.escape(item.product_name || "Unnamed product") + "</div>" +
-        '<div class="seasonal-product-meta">' + UI.escape(item.category || "Uncategorised") + " · " + UI.escape(unit) + "</div>" +
-        '<div class="seasonal-product-meta">' + UI.escape(history) + "</div>" +
-        "</div>" +
-        '<div class="seasonal-product-forecast">' +
-        '<div class="seasonal-product-quantity">~' + UI.escape(qtyStr(forecast)) + " " + UI.escape(unit) + "</div>" +
-        '<div class="seasonal-product-badges">' +
-        UI.statusBadge(basisLabel, basisVariant) +
-        UI.statusBadge(confidenceLabel, confidenceVariant) +
-        "</div>" +
-        '<div class="seasonal-product-comparison">' + UI.escape(comparison) + "</div>" +
-        "</div>" +
-        "</article>"
+        '<section class="seasonal-product-unit-group">' +
+        '<h3 class="seasonal-product-unit-title">Top ' + UI.escape(group.unit) + ' sellers</h3>' +
+        '<div class="seasonal-product-list">' + rows + "</div>" +
+        "</section>"
       );
     }).join("");
   }
@@ -575,7 +590,7 @@
         covEl.innerHTML =
           "<strong>Cost Coverage Disclosure (" + s.cost_coverage_pct.toFixed(1) + "% of Net Sales):</strong> " +
           "Verified point-in-time cost snapshots cover <strong>" + money(s.exact_cost_net_sales) + "</strong>; " +
-          "estimated catalog cost fallback covers <strong>" + money(s.estimated_cost_net_sales) + "</strong>; " +
+          "estimated cost coverage is <strong>" + money(s.estimated_cost_net_sales) + "</strong>; " +
           "<strong>" + money(s.uncovered_net_sales) + "</strong> has no verified unit cost configured yet and is excluded from Gross Profit &amp; Margin to prevent false 100% margin inflation.";
       }
     }
@@ -624,7 +639,7 @@
       profitSegs.push({ label: "COGS (Exact snapshot)", value: s.cogs_exact, color: Charts.palette[3], display: money(s.cogs_exact) });
     }
     if (s.cogs_estimated > 0) {
-      profitSegs.push({ label: "COGS (Catalog est.)", value: s.cogs_estimated, color: Charts.palette[4], display: money(s.cogs_estimated) });
+      profitSegs.push({ label: "COGS (Estimated)", value: s.cogs_estimated, color: Charts.palette[4], display: money(s.cogs_estimated) });
     }
     if (s.gross_profit > 0) {
       profitSegs.push({ label: "Gross Profit (Covered)", value: s.gross_profit, color: Charts.palette[0], display: money(s.gross_profit) });
@@ -1204,7 +1219,7 @@
           ["Daily Average", fixed(s.daily_average), "Net sales / total calendar days"],
           ["Average Transaction", fixed(s.average_sale), s.order_lines + " order lines"],
           ["COGS (Exact Snapshots)", fixed(s.cogs_exact), "Covered revenue: " + fixed(s.exact_cost_net_sales)],
-          ["COGS (Estimated Catalog)", fixed(s.cogs_estimated), "Covered revenue: " + fixed(s.estimated_cost_net_sales)],
+          ["COGS (Estimated)", fixed(s.cogs_estimated), "Covered revenue: " + fixed(s.estimated_cost_net_sales)],
           ["COGS (Total Known)", fixed(s.cogs_total), "Uncovered sales: " + fixed(s.uncovered_net_sales)],
           ["Cost Coverage %", (s.cost_coverage_pct || 0).toFixed(1) + "%", "Basis: " + (s.profit_basis || "unavailable")],
           ["Gross Profit (Covered)", fixed(s.gross_profit), "Computed only on covered net sales"],
@@ -1397,6 +1412,15 @@
 
     $("reportStart").value = state.start;
     $("reportEnd").value = state.end;
+
+    var seasonalMonth = $("seasonalProductMonth");
+    if (seasonalMonth) {
+      seasonalMonth.value = String(state.seasonalMonth);
+      seasonalMonth.addEventListener("change", function () {
+        state.seasonalMonth = Number(this.value);
+        loadData();
+      });
+    }
 
     $("reportPrint").addEventListener("click", function () { window.print(); });
     $("reportExportAll").addEventListener("click", exportFullBundle);

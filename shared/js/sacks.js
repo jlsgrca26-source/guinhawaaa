@@ -65,7 +65,6 @@
     },
     onAfterCheckout: function () {
       renderProducts();
-      renderRecentSales();
       cart.fillCustomers();
     },
   });
@@ -205,63 +204,6 @@
       .join("");
   }
 
-  /* ----------------------------- Recent sales ----------------------------- */
-
-  function isSackTransaction(txn) {
-    return (txn.items || []).some(function (item) {
-      return Cart.isSackUnit(item.unit);
-    });
-  }
-
-  function renderRecentSales() {
-    var tbody = $("sackSalesBody");
-    if (!tbody) return;
-
-    var rows = Store.data.transactions.filter(isSackTransaction).slice(0, 8);
-
-    if (!rows.length) {
-      tbody.innerHTML = UI.emptyRow(
-        7,
-        "bi-bag",
-        "No sack sales recorded",
-        "Complete a whole-sack sale to see it in this list."
-      );
-      return;
-    }
-
-    tbody.innerHTML = rows
-      .map(function (txn) {
-        return (
-          "<tr>" +
-          '<td class="text-nowrap"><span class="cell-strong">' +
-          UI.escape(txn.invoice) +
-          "</span></td>" +
-          '<td class="text-nowrap">' +
-          Store.formatDateTime(txn.date) +
-          "</td>" +
-          '<td class="text-truncate" style="max-width:170px">' +
-          UI.escape(txn.customer) +
-          "</td>" +
-          "<td>" +
-          UI.escape(txn.cashier) +
-          "</td>" +
-          '<td class="text-nowrap">' +
-          UI.escape(txn.payment) +
-          "</td>" +
-          '<td class="text-end fw-650 text-tabular text-nowrap">' +
-          Store.money(txn.total) +
-          "</td>" +
-          '<td class="text-end"><button class="btn btn-icon" type="button" data-receipt="' +
-          UI.escape(txn.id) +
-          '" title="View receipt" aria-label="View receipt for ' +
-          UI.escape(txn.invoice) +
-          '"><i class="bi bi-receipt"></i></button></td>' +
-          "</tr>"
-        );
-      })
-      .join("");
-  }
-
   /* -------------------------------- Events -------------------------------- */
 
   function bindEvents() {
@@ -312,16 +254,6 @@
       });
     }
 
-    if ($("sackSalesBody")) {
-      $("sackSalesBody").addEventListener("click", function (event) {
-        var button = event.target.closest("[data-receipt]");
-        if (!button) return;
-        var txn = Store.data.transactions.find(function (item) {
-          return item.id === button.getAttribute("data-receipt");
-        });
-        if (txn) cart.showReceipt(txn, null, null);
-      });
-    }
   }
 
   /* --------------------------------- Init --------------------------------- */
@@ -339,7 +271,6 @@
     cart.init();
     renderCategories();
     renderProducts();
-    renderRecentSales();
     bindEvents();
 
     if ($("sackSearch")) {

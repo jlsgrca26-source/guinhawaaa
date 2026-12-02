@@ -2076,6 +2076,7 @@
     if (to) query.push("to=" + encodeURIComponent(to));
     if (opts.compare) query.push("compare=1");
     if (opts.full) query.push("full=1");
+    if (opts.seasonalMonth) query.push("seasonal_month=" + encodeURIComponent(opts.seasonalMonth));
     var url = API_BASE + "/analytics" + (query.length ? "?" + query.join("&") : "");
     var headers = { Accept: "application/json" };
     var token = getToken();

@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Guinhawa\Auth;
 use Guinhawa\Database;
 use Guinhawa\Http;
+use Guinhawa\HttpException;
 use Guinhawa\Inventory;
 use Guinhawa\Schema;
 use Guinhawa\Validator;
@@ -34,6 +35,10 @@ final class AnalyticsController
 
         $includeComparison = Http::query('compare') === '1';
         $includeFull = Http::query('full') === '1' && ($user['role'] ?? '') === 'admin';
+        $seasonalMonth = (int) (new DateTimeImmutable('first day of next month'))->format('n');
+        if ($includeFull) {
+            $seasonalMonth = self::requestedSeasonalMonth();
+        }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();
@@ -63,7 +68,7 @@ final class AnalyticsController
             $payload['unit_mix'] = $period['unit_mix'];
             $payload['unit_mix_daily'] = $period['unit_mix_daily'];
             $payload['products'] = $period['products'];
-            $payload['seasonal_insights'] = self::seasonalProductInsights();
+            $payload['seasonal_insights'] = self::seasonalProductInsights($seasonalMonth);
             $payload['cashiers'] = $period['cashiers'];
             $payload['inventory_snapshot'] = self::inventorySnapshot($from, $to, $period['products']);
             $payload['sack_openings'] = self::sackOpenings($from, $to);
@@ -74,11 +79,31 @@ final class AnalyticsController
         Http::json(['analytics' => $payload]);
     }
 
-    private static function seasonalProductInsights(): array
+    private static function requestedSeasonalMonth(): int
+    {
+        $rawMonth = Http::query('seasonal_month');
+        if ($rawMonth === '') {
+            return (int) (new DateTimeImmutable('first day of next month'))->format('n');
+        }
+
+        $month = filter_var($rawMonth, FILTER_VALIDATE_INT);
+        if ($month === false || $month < 1 || $month > 12) {
+            throw new HttpException('Forecast month must be between 1 and 12.', 422, 'VALIDATION');
+        }
+
+        return $month;
+    }
+
+    private static function seasonalProductInsights(int $targetMonth): array
     {
         $monthStart = new DateTimeImmutable('first day of this month');
         $historyStart = $monthStart->modify('-36 months');
         $lastCompleteMonth = $monthStart->modify('-1 month');
+        $targetYear = (int) $monthStart->format('Y');
+        if ($targetMonth < (int) $monthStart->format('n')) {
+            $targetYear++;
+        }
+        $targetDate = $monthStart->setDate($targetYear, $targetMonth, 1);
         $rows = Database::fetchAll(
             'SELECT i.product_id, i.product_name,
                     COALESCE(NULLIF(i.category, ""), p.category, "Uncategorised") AS category,
@@ -127,81 +152,73 @@ final class AnalyticsController
         }
 
         $latestMonthIndex = (int) $lastCompleteMonth->format('Y') * 12 + (int) $lastCompleteMonth->format('n') - 1;
-        $targetMonth = (int) $monthStart->format('n');
         $insights = [];
 
         foreach ($products as $product) {
             $firstMonthIndex = (int) $product['first_month_index'];
             $historyMonths = max(1, $latestMonthIndex - $firstMonthIndex + 1);
-            $totalQuantity = 0.0;
             $seasonalQuantity = 0.0;
             $seasonalPeriods = 0;
+            $seasonalSalesPeriods = 0;
             for ($monthIndex = $firstMonthIndex; $monthIndex <= $latestMonthIndex; $monthIndex++) {
                 $quantity = (float) ($product['monthly_quantity'][$monthIndex] ?? 0.0);
-                $totalQuantity += $quantity;
                 if (($monthIndex % 12) + 1 === $targetMonth) {
                     $seasonalQuantity += $quantity;
                     $seasonalPeriods += 1;
+                    if ($quantity > 0.0) {
+                        $seasonalSalesPeriods += 1;
+                    }
                 }
             }
 
-            $recentStart = max($firstMonthIndex, $latestMonthIndex - 2);
-            $recentQuantity = 0.0;
-            $recentPeriods = max(1, $latestMonthIndex - $recentStart + 1);
-            for ($monthIndex = $recentStart; $monthIndex <= $latestMonthIndex; $monthIndex++) {
-                $recentQuantity += (float) ($product['monthly_quantity'][$monthIndex] ?? 0.0);
-            }
-
-            $monthlyAverage = $historyMonths > 0 ? $totalQuantity / $historyMonths : 0.0;
-            $seasonalAverage = $seasonalPeriods > 0 ? $seasonalQuantity / $seasonalPeriods : 0.0;
-            $recentAverage = $recentQuantity / $recentPeriods;
-            $basis = $seasonalAverage > 0.0 ? 'seasonal' : 'recent_trend';
-            $forecastQuantity = $basis === 'seasonal' ? $seasonalAverage : $recentAverage;
-            if ($forecastQuantity <= 0.0) {
+            if ($seasonalSalesPeriods < 2) {
                 continue;
             }
 
-            $confidence = 'low';
-            if ($basis === 'seasonal' && $historyMonths >= 30 && $seasonalPeriods >= 3) {
-                $confidence = 'high';
-            } elseif ($basis === 'seasonal' && $historyMonths >= 18 && $seasonalPeriods >= 2) {
-                $confidence = 'medium';
+            $seasonalAverage = $seasonalPeriods > 0 ? $seasonalQuantity / $seasonalPeriods : 0.0;
+            if ($seasonalAverage <= 0.0) {
+                continue;
             }
 
-            $comparisonAverage = $basis === 'seasonal' ? $seasonalAverage : $recentAverage;
+            $confidence = $seasonalSalesPeriods >= 3 ? 'high' : 'medium';
+
             $insights[] = [
                 'product_id' => $product['product_id'],
                 'product_name' => $product['product_name'],
                 'category' => $product['category'],
                 'unit' => $product['unit'],
-                'forecast_quantity' => round($forecastQuantity, 3),
-                'comparison_pct' => $monthlyAverage > 0.0
-                    ? round((($comparisonAverage / $monthlyAverage) - 1) * 100, 1)
-                    : null,
-                'basis' => $basis,
+                'forecast_quantity' => round($seasonalAverage, 3),
                 'confidence' => $confidence,
                 'seasonal_periods' => $seasonalPeriods,
+                'seasonal_sales_periods' => $seasonalSalesPeriods,
                 'history_months' => $historyMonths,
-                'recent_periods' => $recentPeriods,
             ];
         }
 
         usort($insights, static function (array $a, array $b): int {
-            $aBasis = $a['basis'] === 'seasonal' ? 0 : 1;
-            $bBasis = $b['basis'] === 'seasonal' ? 0 : 1;
-            $aComparison = $a['comparison_pct'] ?? -INF;
-            $bComparison = $b['comparison_pct'] ?? -INF;
-            return $aBasis <=> $bBasis
-                ?: $bComparison <=> $aComparison
+            return strcasecmp($a['unit'], $b['unit'])
                 ?: $b['forecast_quantity'] <=> $a['forecast_quantity']
+                ?: $b['seasonal_sales_periods'] <=> $a['seasonal_sales_periods']
                 ?: $a['product_name'] <=> $b['product_name'];
         });
 
+        $recommendations = [];
+        $unitCounts = [];
+        foreach ($insights as $insight) {
+            $unitKey = strtolower($insight['unit']);
+            if (($unitCounts[$unitKey] ?? 0) >= 3) {
+                continue;
+            }
+            $unitCounts[$unitKey] = ($unitCounts[$unitKey] ?? 0) + 1;
+            $recommendations[] = $insight;
+        }
+
         return [
-            'target_month' => $monthStart->format('F'),
+            'target_month' => $targetDate->format('F'),
+            'target_year' => $targetYear,
             'data_through' => $lastCompleteMonth->format('Y-m-t'),
             'history_window_months' => 36,
-            'items' => array_slice($insights, 0, 6),
+            'items' => $recommendations,
         ];
     }
 
@@ -476,11 +493,14 @@ final class AnalyticsController
 
                 // Resolve cost: exact point-in-time snapshot first, otherwise verified catalog rule.
                 $snapshotCost = $ln['unit_cost_at_sale'] !== null ? (float) $ln['unit_cost_at_sale'] : null;
+                $snapshotBasis = strtolower(trim((string) ($ln['line_cost_basis'] ?? '')));
+                $snapshotIsEstimated = in_array($snapshotBasis, ['derived_sack_weight', 'estimated'], true)
+                    || str_starts_with($snapshotBasis, 'estimated_sack_weight_');
                 $lineCogsExact = 0.0;
                 $lineCogsEst = 0.0;
                 $lineBasis = 'unavailable';
 
-                if ($snapshotCost !== null) {
+                if ($snapshotCost !== null && !$snapshotIsEstimated) {
                     $lineCogsExact = round($qty * $snapshotCost, 2);
                     $lineBasis = 'exact';
                     $cogsExact = round($cogsExact + $lineCogsExact, 2);
@@ -490,15 +510,19 @@ final class AnalyticsController
                     $cashierMap[$cashierKey]['cogs_total'] = round($cashierMap[$cashierKey]['cogs_total'] + $lineCogsExact, 2);
                     $cashierMap[$cashierKey]['covered_net_sales'] = round($cashierMap[$cashierKey]['covered_net_sales'] + $lineNet, 2);
                 } else {
-                    $resolved = Inventory::resolveVariantUnitCost(
-                        (float) $ln['catalog_cost'],
-                        (float) $ln['sack_weight_kg'],
-                        (string) $ln['variant_key'],
-                        $unit,
-                        ['A' => ['unit' => (string) $ln['primary_unit']]],
-                    );
-                    if ($resolved['unit_cost'] !== null) {
-                        $lineCogsEst = round($qty * $resolved['unit_cost'], 2);
+                    $estimatedUnitCost = $snapshotCost;
+                    if ($estimatedUnitCost === null) {
+                        $resolved = Inventory::resolveVariantUnitCost(
+                            (float) $ln['catalog_cost'],
+                            (float) $ln['sack_weight_kg'],
+                            (string) $ln['variant_key'],
+                            $unit,
+                            ['A' => ['unit' => (string) $ln['primary_unit']]],
+                        );
+                        $estimatedUnitCost = $resolved['unit_cost'];
+                    }
+                    if ($estimatedUnitCost !== null) {
+                        $lineCogsEst = round($qty * $estimatedUnitCost, 2);
                         $lineBasis = 'estimated';
                         $cogsEstimated = round($cogsEstimated + $lineCogsEst, 2);
                         $estimatedNetSales = round($estimatedNetSales + $lineNet, 2);

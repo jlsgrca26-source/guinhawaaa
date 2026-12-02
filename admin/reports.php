@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=seasonal-insights-20261202-1')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=seasonal-month-picker-20261202-1')) ?>">
 </head>
 <body data-page="reports">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -313,10 +313,27 @@
         </div>
 
         <section class="panel mb-3">
-          <div class="panel__header">
+          <div class="panel__header seasonal-product-header">
             <div>
-              <h2 class="panel__title"><i class="bi bi-calendar2-week" aria-hidden="true"></i> Seasonal Product Insights</h2>
+              <h2 class="panel__title"><i class="bi bi-calendar2-week" aria-hidden="true"></i> Seasonal Product Recommendations</h2>
               <p class="panel__sub" id="seasonalProductMeta">Estimating this month's product demand from completed sales history&hellip;</p>
+            </div>
+            <div class="seasonal-product-month">
+              <label class="form-label" for="seasonalProductMonth">Forecast month</label>
+              <select class="form-select form-select-sm" id="seasonalProductMonth">
+                <option value="1">January</option>
+                <option value="2">February</option>
+                <option value="3">March</option>
+                <option value="4">April</option>
+                <option value="5">May</option>
+                <option value="6">June</option>
+                <option value="7">July</option>
+                <option value="8">August</option>
+                <option value="9">September</option>
+                <option value="10">October</option>
+                <option value="11">November</option>
+                <option value="12">December</option>
+              </select>
             </div>
           </div>
           <div class="panel__body">
@@ -801,9 +818,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=seasonal-month-picker-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=seasonal-insights-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=seasonal-cost-estimate-20261202-1')) ?>" defer></script>
 </body>
 </html>

@@ -207,34 +207,6 @@
         </div>
       </section>
 
-      <section class="panel">
-        <div class="panel__header">
-          <div>
-            <h2 class="panel__title"><i class="bi bi-clock-history" aria-hidden="true"></i> Recent sales</h2>
-            <p class="panel__sub">Latest recorded transactions from this counter</p>
-          </div>
-          <a class="panel-link" href="transactions.php">Full journal <i class="bi bi-arrow-right"></i></a>
-        </div>
-        <div class="panel__body panel__body--flush">
-          <div class="table-responsive">
-            <table class="table table-app align-middle">
-              <thead>
-                <tr>
-                  <th>Invoice</th>
-                  <th>Date &amp; time</th>
-                  <th>Customer</th>
-                  <th>Order type</th>
-                  <th>Cashier</th>
-                  <th>Payment</th>
-                  <th class="text-end">Total</th>
-                  <th class="text-end">Receipt</th>
-                </tr>
-              </thead>
-              <tbody id="cashierSalesBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
     </main>
 
     <div id="footerRoot"></div>
@@ -413,7 +385,7 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=receipt-customer-20261202-2')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=receipt-customer-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=pos-recent-sales-removed-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-analytics.js?v=reports-bi-20261201-9')) ?>" defer></script>
 </body>
 </html>

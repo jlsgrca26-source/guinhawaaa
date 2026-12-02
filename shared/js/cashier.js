@@ -67,7 +67,6 @@
     },
     onAfterCheckout: function () {
       renderProducts();
-      renderRecentSales();
       cart.fillCustomers();
       document.dispatchEvent(new CustomEvent("guinhawa:salerecorded"));
     },
@@ -463,60 +462,6 @@
     });
   }
 
-  /* ----------------------------- Recent sales ----------------------------- */
-
-  function renderRecentSales() {
-    var tbody = $("cashierSalesBody");
-    if (!tbody) return;
-
-    var rows = Store.data.transactions.slice(0, 8);
-
-    if (!rows.length) {
-      tbody.innerHTML = UI.emptyRow(
-        8,
-        "bi-receipt",
-        "No sales recorded",
-        "Complete a sale to see it in this list."
-      );
-      return;
-    }
-
-    tbody.innerHTML = rows
-      .map(function (txn) {
-        return (
-          "<tr>" +
-          '<td class="text-nowrap"><span class="cell-strong">' +
-          UI.escape(txn.invoice) +
-          "</span></td>" +
-          '<td class="text-nowrap">' +
-          Store.formatDateTime(txn.date) +
-          "</td>" +
-          '<td class="text-truncate" style="max-width:170px">' +
-          UI.escape(txn.customer) +
-          "</td>" +
-          '<td><span class="badge-soft">' +
-          UI.escape(txn.orderType || "Walk-in") +
-          "</span></td>" +
-          "<td>" +
-          UI.escape(txn.cashier) +
-          "</td>" +
-          '<td class="text-nowrap">' +
-          UI.escape(txn.payment) +
-          "</td>" +
-          '<td class="text-end fw-650 text-tabular text-nowrap">' +
-          Store.money(txn.total) +
-          "</td>" +
-          '<td class="text-end"><button class="btn btn-icon" type="button" data-receipt="' +
-          UI.escape(txn.id) +
-          '" title="View receipt" aria-label="View receipt for ' +
-          UI.escape(txn.invoice) +
-          '"><i class="bi bi-receipt"></i></button></td>' +
-          "</tr>"
-        );
-      })
-      .join("");
-  }
-
   /* -------------------------------- Events -------------------------------- */
 
   function bindEvents() {
@@ -614,16 +559,6 @@
       });
     }
 
-    if ($("cashierSalesBody")) {
-      $("cashierSalesBody").addEventListener("click", function (event) {
-        var button = event.target.closest("[data-receipt]");
-        if (!button) return;
-        var txn = Store.data.transactions.find(function (item) {
-          return item.id === button.getAttribute("data-receipt");
-        });
-        if (txn) cart.showReceipt(txn, null, null);
-      });
-    }
   }
 
   /* --------------------------------- Init --------------------------------- */
@@ -643,7 +578,6 @@
     syncWeightModeUI();
     renderCategories();
     renderProducts();
-    renderRecentSales();
     bindEvents();
 
     if ($("posSearch")) {
