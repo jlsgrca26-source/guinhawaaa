@@ -464,6 +464,76 @@
 
   /* --------------------------- Render Functions --------------------------- */
 
+  function renderSeasonalInsights(data) {
+    var list = $("seasonalProductList");
+    if (!list) return;
+
+    var meta = $("seasonalProductMeta");
+    var note = $("seasonalProductNote");
+    var targetMonth = data && data.target_month ? data.target_month : "this month";
+    if (meta) {
+      meta.textContent = data && data.data_through
+        ? "Target month: " + targetMonth + " · completed sales through " + Store.formatDate(data.data_through)
+        : "Historical product demand estimate for " + targetMonth;
+    }
+    if (note) {
+      note.textContent =
+        "Displayed quantities are monthly averages per unit. Same-month history is used when available; otherwise, " +
+        "recent trend is shown with low confidence. " +
+        "Quantities stay separated by unit. Estimates are for planning only, not automatic stock orders.";
+    }
+
+    var items = data && Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      list.innerHTML =
+        '<div class="seasonal-product-empty">No completed product sales were found in the last ' +
+        num(data && data.history_window_months) +
+        " full months, so there is not enough history to estimate demand.</div>";
+      return;
+    }
+
+    list.innerHTML = items.map(function (item) {
+      var isSeasonal = item.basis === "seasonal";
+      var basisLabel = isSeasonal ? "Same-month history" : "Recent trend";
+      var basisVariant = isSeasonal ? "info" : "warning";
+      var confidence = String(item.confidence || "low").toLowerCase();
+      var confidenceLabel = confidence.charAt(0).toUpperCase() + confidence.slice(1) + " confidence";
+      var confidenceVariant = confidence === "high" ? "success" : confidence === "medium" ? "info" : "warning";
+      var unit = String(item.unit || "Units");
+      var forecast = Number(item.forecast_quantity) || 0;
+      if (unit === "sacks" && forecast === 1) unit = "sack";
+
+      var comparison = item.comparison_pct === null || item.comparison_pct === undefined
+        ? "Not enough data for a monthly comparison"
+        : (Number(item.comparison_pct) >= 0 ? "+" : "") +
+          Number(item.comparison_pct).toFixed(1) +
+          "% vs usual monthly demand";
+      var history = isSeasonal
+        ? num(item.seasonal_periods) + " matching months · " + num(item.history_months) + " months of history"
+        : (Number(item.seasonal_periods) > 0
+          ? "No sales in matching months · recent " + num(item.recent_periods) + " complete months used"
+          : "No matching-month periods yet · recent " + num(item.recent_periods) + " complete months used");
+
+      return (
+        '<article class="seasonal-product-row">' +
+        '<div class="seasonal-product-details">' +
+        '<div class="seasonal-product-name">' + UI.escape(item.product_name || "Unnamed product") + "</div>" +
+        '<div class="seasonal-product-meta">' + UI.escape(item.category || "Uncategorised") + " · " + UI.escape(unit) + "</div>" +
+        '<div class="seasonal-product-meta">' + UI.escape(history) + "</div>" +
+        "</div>" +
+        '<div class="seasonal-product-forecast">' +
+        '<div class="seasonal-product-quantity">~' + UI.escape(qtyStr(forecast)) + " " + UI.escape(unit) + "</div>" +
+        '<div class="seasonal-product-badges">' +
+        UI.statusBadge(basisLabel, basisVariant) +
+        UI.statusBadge(confidenceLabel, confidenceVariant) +
+        "</div>" +
+        '<div class="seasonal-product-comparison">' + UI.escape(comparison) + "</div>" +
+        "</div>" +
+        "</article>"
+      );
+    }).join("");
+  }
+
   function renderOverview() {
     var a = cache.analytics || {};
     var s = a.summary || {};
@@ -736,6 +806,7 @@
 
   function renderProductsTab() {
     var a = cache.analytics || {};
+    renderSeasonalInsights(a.seasonal_insights);
     var cats = a.categories || [];
     var catSegs = cats.map(function (c, i) {
       return {

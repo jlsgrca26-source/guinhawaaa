@@ -63,6 +63,7 @@ final class AnalyticsController
             $payload['unit_mix'] = $period['unit_mix'];
             $payload['unit_mix_daily'] = $period['unit_mix_daily'];
             $payload['products'] = $period['products'];
+            $payload['seasonal_insights'] = self::seasonalProductInsights();
             $payload['cashiers'] = $period['cashiers'];
             $payload['inventory_snapshot'] = self::inventorySnapshot($from, $to, $period['products']);
             $payload['sack_openings'] = self::sackOpenings($from, $to);
@@ -71,6 +72,137 @@ final class AnalyticsController
         }
 
         Http::json(['analytics' => $payload]);
+    }
+
+    private static function seasonalProductInsights(): array
+    {
+        $monthStart = new DateTimeImmutable('first day of this month');
+        $historyStart = $monthStart->modify('-36 months');
+        $lastCompleteMonth = $monthStart->modify('-1 month');
+        $rows = Database::fetchAll(
+            'SELECT i.product_id, i.product_name,
+                    COALESCE(NULLIF(i.category, ""), p.category, "Uncategorised") AS category,
+                    COALESCE(NULLIF(TRIM(i.unit), ""), "Units") AS sales_unit,
+                    YEAR(o.order_date) AS sale_year,
+                    MONTH(o.order_date) AS sale_month,
+                    SUM(i.quantity) AS quantity
+             FROM ' . Schema::t('order_items') . ' i
+             JOIN ' . Schema::t('orders') . ' o ON o.id = i.order_id
+             LEFT JOIN ' . Schema::t('products') . ' p ON p.id = i.product_id
+             WHERE ' . self::COMPLETED . '
+               AND i.product_id IS NOT NULL
+               AND i.quantity > 0
+               AND o.order_date >= ?
+               AND o.order_date < ?
+             GROUP BY i.product_id, i.product_name,
+                      COALESCE(NULLIF(i.category, ""), p.category, "Uncategorised"),
+                      COALESCE(NULLIF(TRIM(i.unit), ""), "Units"),
+                      YEAR(o.order_date), MONTH(o.order_date)
+             ORDER BY sale_year ASC, sale_month ASC',
+            [$historyStart->format('Y-m-d'), $monthStart->format('Y-m-d')],
+        );
+
+        $products = [];
+        foreach ($rows as $row) {
+            $productId = (int) $row['product_id'];
+            $unit = self::normalizeUnitDisplay((string) $row['sales_unit']);
+            $key = $productId . ':' . strtolower($unit);
+            $monthIndex = (int) $row['sale_year'] * 12 + (int) $row['sale_month'] - 1;
+            if (!isset($products[$key])) {
+                $products[$key] = [
+                    'product_id' => $productId,
+                    'product_name' => (string) $row['product_name'],
+                    'category' => (string) $row['category'],
+                    'unit' => $unit,
+                    'monthly_quantity' => [],
+                    'first_month_index' => $monthIndex,
+                ];
+            }
+
+            $products[$key]['product_name'] = (string) $row['product_name'];
+            $products[$key]['category'] = (string) $row['category'];
+            $products[$key]['monthly_quantity'][$monthIndex] =
+                ($products[$key]['monthly_quantity'][$monthIndex] ?? 0.0) + (float) $row['quantity'];
+            $products[$key]['first_month_index'] = min($products[$key]['first_month_index'], $monthIndex);
+        }
+
+        $latestMonthIndex = (int) $lastCompleteMonth->format('Y') * 12 + (int) $lastCompleteMonth->format('n') - 1;
+        $targetMonth = (int) $monthStart->format('n');
+        $insights = [];
+
+        foreach ($products as $product) {
+            $firstMonthIndex = (int) $product['first_month_index'];
+            $historyMonths = max(1, $latestMonthIndex - $firstMonthIndex + 1);
+            $totalQuantity = 0.0;
+            $seasonalQuantity = 0.0;
+            $seasonalPeriods = 0;
+            for ($monthIndex = $firstMonthIndex; $monthIndex <= $latestMonthIndex; $monthIndex++) {
+                $quantity = (float) ($product['monthly_quantity'][$monthIndex] ?? 0.0);
+                $totalQuantity += $quantity;
+                if (($monthIndex % 12) + 1 === $targetMonth) {
+                    $seasonalQuantity += $quantity;
+                    $seasonalPeriods += 1;
+                }
+            }
+
+            $recentStart = max($firstMonthIndex, $latestMonthIndex - 2);
+            $recentQuantity = 0.0;
+            $recentPeriods = max(1, $latestMonthIndex - $recentStart + 1);
+            for ($monthIndex = $recentStart; $monthIndex <= $latestMonthIndex; $monthIndex++) {
+                $recentQuantity += (float) ($product['monthly_quantity'][$monthIndex] ?? 0.0);
+            }
+
+            $monthlyAverage = $historyMonths > 0 ? $totalQuantity / $historyMonths : 0.0;
+            $seasonalAverage = $seasonalPeriods > 0 ? $seasonalQuantity / $seasonalPeriods : 0.0;
+            $recentAverage = $recentQuantity / $recentPeriods;
+            $basis = $seasonalAverage > 0.0 ? 'seasonal' : 'recent_trend';
+            $forecastQuantity = $basis === 'seasonal' ? $seasonalAverage : $recentAverage;
+            if ($forecastQuantity <= 0.0) {
+                continue;
+            }
+
+            $confidence = 'low';
+            if ($basis === 'seasonal' && $historyMonths >= 30 && $seasonalPeriods >= 3) {
+                $confidence = 'high';
+            } elseif ($basis === 'seasonal' && $historyMonths >= 18 && $seasonalPeriods >= 2) {
+                $confidence = 'medium';
+            }
+
+            $comparisonAverage = $basis === 'seasonal' ? $seasonalAverage : $recentAverage;
+            $insights[] = [
+                'product_id' => $product['product_id'],
+                'product_name' => $product['product_name'],
+                'category' => $product['category'],
+                'unit' => $product['unit'],
+                'forecast_quantity' => round($forecastQuantity, 3),
+                'comparison_pct' => $monthlyAverage > 0.0
+                    ? round((($comparisonAverage / $monthlyAverage) - 1) * 100, 1)
+                    : null,
+                'basis' => $basis,
+                'confidence' => $confidence,
+                'seasonal_periods' => $seasonalPeriods,
+                'history_months' => $historyMonths,
+                'recent_periods' => $recentPeriods,
+            ];
+        }
+
+        usort($insights, static function (array $a, array $b): int {
+            $aBasis = $a['basis'] === 'seasonal' ? 0 : 1;
+            $bBasis = $b['basis'] === 'seasonal' ? 0 : 1;
+            $aComparison = $a['comparison_pct'] ?? -INF;
+            $bComparison = $b['comparison_pct'] ?? -INF;
+            return $aBasis <=> $bBasis
+                ?: $bComparison <=> $aComparison
+                ?: $b['forecast_quantity'] <=> $a['forecast_quantity']
+                ?: $a['product_name'] <=> $b['product_name'];
+        });
+
+        return [
+            'target_month' => $monthStart->format('F'),
+            'data_through' => $lastCompleteMonth->format('Y-m-t'),
+            'history_window_months' => 36,
+            'items' => array_slice($insights, 0, 6),
+        ];
     }
 
     /** @return array{from:?string,to:?string} */

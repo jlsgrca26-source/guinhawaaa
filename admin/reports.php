@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=profitability-select-20261202-1')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=seasonal-insights-20261202-1')) ?>">
 </head>
 <body data-page="reports">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -311,6 +311,19 @@
             </section>
           </div>
         </div>
+
+        <section class="panel mb-3">
+          <div class="panel__header">
+            <div>
+              <h2 class="panel__title"><i class="bi bi-calendar2-week" aria-hidden="true"></i> Seasonal Product Insights</h2>
+              <p class="panel__sub" id="seasonalProductMeta">Estimating this month's product demand from completed sales history&hellip;</p>
+            </div>
+          </div>
+          <div class="panel__body">
+            <p class="seasonal-product-note" id="seasonalProductNote" role="status" aria-live="polite"></p>
+            <div class="seasonal-product-list" id="seasonalProductList"></div>
+          </div>
+        </section>
 
         <section class="panel mb-3">
           <div class="panel__header">
@@ -791,6 +804,6 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=profitability-select-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=seasonal-insights-20261202-1')) ?>" defer></script>
 </body>
 </html>

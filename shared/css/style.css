@@ -3193,6 +3193,93 @@ body[data-page="dashboard"] #recentTransactionsPanel .cell-sub {
   animation: none;
 }
 
+.seasonal-product-note {
+  margin-bottom: 12px;
+  color: var(--gq-muted);
+  font-size: 0.82rem;
+}
+
+.seasonal-product-list {
+  display: grid;
+  gap: 9px;
+}
+
+.seasonal-product-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--gq-line);
+  border-radius: 12px;
+  background: var(--gq-surface);
+}
+
+.seasonal-product-details {
+  min-width: 0;
+  flex: 1;
+}
+
+.seasonal-product-name {
+  overflow: hidden;
+  color: var(--gq-text);
+  font-size: 0.94rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seasonal-product-meta,
+.seasonal-product-comparison {
+  color: var(--gq-muted);
+  font-size: 0.78rem;
+}
+
+.seasonal-product-forecast {
+  min-width: 205px;
+  text-align: right;
+}
+
+.seasonal-product-quantity {
+  color: var(--gq-text);
+  font-size: 1rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.seasonal-product-badges {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+  margin: 4px 0;
+}
+
+.seasonal-product-empty {
+  padding: 14px;
+  border: 1px dashed var(--gq-line);
+  border-radius: 10px;
+  color: var(--gq-muted);
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+@media (max-width: 575.98px) {
+  .seasonal-product-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .seasonal-product-forecast {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .seasonal-product-badges {
+    justify-content: flex-start;
+  }
+}
+
 /* --------------------------------- Modals -------------------------------- */
 
 .modal-content {
