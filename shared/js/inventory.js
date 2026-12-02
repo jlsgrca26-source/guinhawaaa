@@ -87,7 +87,7 @@
 
     if (!rows.length) {
       tbody.innerHTML = UI.emptyRow(
-        9,
+        10,
         "bi-archive",
         "No stock records found",
         "Adjust your filters or add products to the catalog first."
@@ -121,6 +121,9 @@
             '<td class="text-end text-tabular text-app-muted">' + Store.number(product.minStock) + "</td>" +
             '<td><div class="stock-bar progress"><div class="progress-bar ' + barClass + '" style="width:' + levelPercent(product) + '%"></div></div></td>' +
             '<td data-sort-value="' + stock.label + '">' + UI.statusBadge(stock.label, stock.badge) + "</td>" +
+            '<td class="text-nowrap">' +
+            (product.manufacturedDate ? UI.escape(Store.formatDate(product.manufacturedDate)) : "&mdash;") +
+            "</td>" +
             '<td class="text-nowrap" data-sort-value="' + UI.escape(product.expiry || "") + '">' +
             (product.expiry
               ? UI.statusBadge(expiry.label, expiry.badge) +
@@ -430,6 +433,7 @@
         product.unit,
         product.minStock,
         Store.stockState(product).label,
+        product.manufacturedDate || "",
         product.expiry || "",
         product.cost.toFixed(2),
         (product.qty * product.cost).toFixed(2),
@@ -438,7 +442,7 @@
 
     UI.exportCSV(
       "guinhawa-inventory-" + Store.todayISO() + ".csv",
-      ["Product", "SKU", "Category", "On hand", "Unit", "Minimum stock", "Status", "Expiry", "Unit cost", "Stock value"],
+      ["Product", "SKU", "Category", "On hand", "Unit", "Minimum stock", "Status", "Manufacture date", "Expiry", "Unit cost", "Stock value"],
       rows
     );
     UI.toast("Inventory CSV exported.", { type: "info", title: "Export ready" });

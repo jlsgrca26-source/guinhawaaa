@@ -484,6 +484,7 @@
           cost: resolvedCost.cost,
           costVerified: resolvedCost.verified,
           price: Number(variant.price) || 0,
+          manufacturedDate: toISO(product.manufactured_date),
           expiry: toISO(product.expiration_date),
           receivedDate: toISO(product.received_date),
           sellByWeight: /kilo|kg/i.test(String(variant.unit)),
@@ -1290,6 +1291,7 @@
           : existing
             ? Number(existing.sackWeightKg) || 0
             : 0,
+      manufactured_date: values.manufacturedDate || "",
       expiration_date: values.expiry || "",
       received_date: values.receivedDate || "",
       supplier: supplierName(values.supplierId) || values.supplierName || "",

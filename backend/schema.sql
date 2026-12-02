@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS products (
   minimum DECIMAL(12,2) NOT NULL DEFAULT 0,
   cost DECIMAL(12,2) NOT NULL DEFAULT 0,
   sack_weight_kg DECIMAL(12,3) NOT NULL DEFAULT 0,
+  manufactured_date DATE NULL,
   expiration_date DATE NULL,
   received_date DATE NULL,
   supplier VARCHAR(160) NOT NULL DEFAULT '',

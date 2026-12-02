@@ -183,6 +183,7 @@ CREATE TABLE products_new (
   minimum DECIMAL(12,2) NOT NULL DEFAULT 0,
   cost DECIMAL(12,2) NOT NULL DEFAULT 0,
   sack_weight_kg DECIMAL(12,3) NOT NULL DEFAULT 0,
+  manufactured_date DATE NULL,
   expiration_date DATE NULL,
   supplier VARCHAR(160) NOT NULL DEFAULT '',
   supplier_id INT UNSIGNED NULL,
@@ -615,7 +616,7 @@ foreach (all('SELECT * FROM customers ORDER BY id') as $r) {
     insertRow('customers_new', array_intersect_key($r, array_flip(['id', 'code', 'name', 'contact', 'email', 'address', 'orders_count', 'status', 'last_order', 'created_at', 'updated_at'])));
 }
 
-$productCols = ['id', 'sku', 'barcode', 'name', 'category', 'subcategory', 'brand', 'description', 'minimum', 'cost', 'sack_weight_kg', 'expiration_date', 'supplier', 'image', 'review', 'notes', 'source', 'sheet_row', 'awaiting_stock', 'archived', 'archived_at', 'archived_reason', 'created_at', 'updated_at'];
+$productCols = ['id', 'sku', 'barcode', 'name', 'category', 'subcategory', 'brand', 'description', 'minimum', 'cost', 'sack_weight_kg', 'manufactured_date', 'expiration_date', 'supplier', 'image', 'review', 'notes', 'source', 'sheet_row', 'awaiting_stock', 'archived', 'archived_at', 'archived_reason', 'created_at', 'updated_at'];
 foreach (all('SELECT * FROM products ORDER BY id') as $r) {
     $row = array_intersect_key($r, array_flip($productCols));
     $row['supplier_id'] = null;

@@ -156,23 +156,7 @@
       <!-- ======================== 2. SALES PERFORMANCE ======================= -->
       <div class="reports-pane d-none" id="paneSales" role="tabpanel">
         <div class="row g-3 mb-3">
-          <div class="col-12 col-xl-6">
-            <section class="panel h-100">
-              <div class="panel__header">
-                <div>
-                  <h2 class="panel__title"><i class="bi bi-bag-check" aria-hidden="true"></i> Sales by Order Channel</h2>
-                  <p class="panel__sub">Completed POS / Walk-in vs Online orders</p>
-                </div>
-                <button class="btn btn-outline-app btn-sm" type="button" data-export="order_types">
-                  <i class="bi bi-download" aria-hidden="true"></i> CSV
-                </button>
-              </div>
-              <div class="panel__body">
-                <div id="salesOrderTypeBars"></div>
-              </div>
-            </section>
-          </div>
-          <div class="col-12 col-xl-6">
+          <div class="col-12">
             <section class="panel h-100">
               <div class="panel__header">
                 <div>
@@ -625,7 +609,7 @@
               <table class="table table-app">
                 <thead>
                   <tr>
-                    <th>Product</th><th>Expiry date</th><th>Status</th><th>Lot / Reference</th>
+                    <th>Product</th><th>Manufactured</th><th>Expiry date</th><th>Status</th><th>Lot / Reference</th>
                     <th>Received</th><th class="text-end">Lot qty received</th><th>Supplier</th>
                   </tr>
                 </thead>
@@ -642,7 +626,7 @@
           <div class="panel__header">
             <div>
               <h2 class="panel__title"><i class="bi bi-person-badge" aria-hidden="true"></i> Cashier Performance</h2>
-              <p class="panel__sub">Completed transactions, net revenue, channel split, and covered profitability per employee</p>
+              <p class="panel__sub">Totals retain historical records; Walk-in shows POS transactions</p>
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center">
               <span class="badge-soft" id="cashierMatchCount">0 cashiers</span>
@@ -670,7 +654,7 @@
                 <thead>
                   <tr>
                     <th>Rank</th><th>Cashier</th><th>Staff code</th><th class="text-end">Txns</th>
-                    <th>Walk-in / Online</th><th class="text-end">Net sales</th>
+                    <th class="text-end">Walk-in</th><th class="text-end">Net sales</th>
                     <th class="text-end">Avg sale</th><th class="text-end">Share</th>
                     <th class="text-end">Covered profit</th>
                   </tr>
@@ -799,9 +783,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=cashier-walkin-20261202-1')) ?>" defer></script>
 </body>
 </html>

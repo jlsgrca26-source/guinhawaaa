@@ -175,6 +175,7 @@
             Store.number(product.qty) + " " + UI.escape(Store.unitLabel(product.unit, product.qty)) + "</span>" +
             '<div class="mt-1">' + UI.statusBadge(stock.label, stock.badge) + "</div>" +
             '<span class="cell-sub mt-1">' +
+            (product.manufacturedDate ? "Manufactured " + UI.escape(Store.formatDate(product.manufacturedDate)) + " · " : "") +
             (product.expiry ? "Expires " + UI.escape(Store.formatDate(product.expiry)) : "No expiry") +
             "</span>" +
             "</td>" +
@@ -456,6 +457,7 @@
       $("qtyHelp").textContent = "Stock is adjusted from Inventory so every movement is logged.";
       $("productSupplier").value = product.supplierId || "";
       $("productStatus").value = product.status || "Active";
+      $("productManufactured").value = product.manufacturedDate || "";
       $("productExpiry").value = product.expiry || "";
       $("productReceived").value = product.receivedDate || "";
       $("productDescription").value = product.description || "";
@@ -582,6 +584,7 @@
       sackWeightKg: hasDual && $("productSackWeight") ? Math.max(0, Number($("productSackWeight").value) || 0) : undefined,
       supplierId: $("productSupplier").value,
       status: $("productStatus").value,
+      manufacturedDate: $("productManufactured").value || "",
       expiry: $("productExpiry").value || "",
       receivedDate: $("productReceived").value || "",
       sellByWeight: isKg,

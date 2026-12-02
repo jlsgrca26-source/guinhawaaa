@@ -60,7 +60,6 @@ final class AnalyticsController
         }
 
         if ($includeFull) {
-            $payload['order_types'] = $period['order_types'];
             $payload['unit_mix'] = $period['unit_mix'];
             $payload['unit_mix_daily'] = $period['unit_mix_daily'];
             $payload['products'] = $period['products'];
@@ -159,7 +158,6 @@ final class AnalyticsController
                 'summary' => self::emptySummary($days),
                 'daily' => [],
                 'payments' => [],
-                'order_types' => [],
                 'unit_mix' => self::emptyUnitMix(),
                 'unit_mix_daily' => [],
                 'categories' => [],
@@ -219,7 +217,6 @@ final class AnalyticsController
 
         $dailyMap = [];
         $paymentMap = [];
-        $orderTypeMap = [];
         $unitMixTotals = self::emptyUnitMix();
         $unitMixDailyMap = [];
         $categoryMap = [];
@@ -273,20 +270,7 @@ final class AnalyticsController
 
             $rawType = strtolower(trim((string) ($order['order_type'] ?? 'pos')));
             $legacyType = strtolower(trim((string) ($order['legacy_order_type'] ?? '')));
-            $typeKey = ($rawType === 'online' || $legacyType === 'online') ? 'Online' : 'Walk-in / POS';
-            if (!isset($orderTypeMap[$typeKey])) {
-                $orderTypeMap[$typeKey] = [
-                    'type' => $typeKey,
-                    'transactions' => 0,
-                    'gross_sales' => 0.0,
-                    'discounts' => 0.0,
-                    'net_sales' => 0.0,
-                ];
-            }
-            $orderTypeMap[$typeKey]['transactions'] += 1;
-            $orderTypeMap[$typeKey]['gross_sales'] = round($orderTypeMap[$typeKey]['gross_sales'] + $orderGross, 2);
-            $orderTypeMap[$typeKey]['discounts'] = round($orderTypeMap[$typeKey]['discounts'] + $orderDiscount, 2);
-            $orderTypeMap[$typeKey]['net_sales'] = round($orderTypeMap[$typeKey]['net_sales'] + $orderTotal, 2);
+            $isOnline = $rawType === 'online' || $legacyType === 'online';
 
             $staffCode = trim((string) ($order['staff_code'] ?? ''));
             $cashierName = trim((string) ($order['cashier'] ?? '')) ?: 'Unassigned';
@@ -299,7 +283,6 @@ final class AnalyticsController
                     'user_id' => $userId,
                     'transactions' => 0,
                     'walkin_transactions' => 0,
-                    'online_transactions' => 0,
                     'gross_sales' => 0.0,
                     'discounts' => 0.0,
                     'net_sales' => 0.0,
@@ -308,9 +291,7 @@ final class AnalyticsController
                 ];
             }
             $cashierMap[$cashierKey]['transactions'] += 1;
-            if ($typeKey === 'Online') {
-                $cashierMap[$cashierKey]['online_transactions'] += 1;
-            } else {
+            if (!$isOnline) {
                 $cashierMap[$cashierKey]['walkin_transactions'] += 1;
             }
             $cashierMap[$cashierKey]['gross_sales'] = round($cashierMap[$cashierKey]['gross_sales'] + $orderGross, 2);
@@ -575,19 +556,6 @@ final class AnalyticsController
             ];
         }, array_values($paymentMap));
 
-        usort($orderTypeMap, static fn ($a, $b) => $b['net_sales'] <=> $a['net_sales']);
-        $orderTypes = array_map(static function (array $ot) use ($netSalesTotal): array {
-            return [
-                'type' => $ot['type'],
-                'transactions' => $ot['transactions'],
-                'gross_sales' => $ot['gross_sales'],
-                'discounts' => $ot['discounts'],
-                'net_sales' => $ot['net_sales'],
-                'average_sale' => $ot['transactions'] > 0 ? round($ot['net_sales'] / $ot['transactions'], 2) : 0.0,
-                'share_pct' => $netSalesTotal > 0 ? round(($ot['net_sales'] / $netSalesTotal) * 100, 1) : 0.0,
-            ];
-        }, array_values($orderTypeMap));
-
         usort($categoryMap, static fn ($a, $b) => $b['net_sales'] <=> $a['net_sales']);
         $categories = array_map(static function (array $c) use ($netSalesTotal): array {
             $cTotal = round($c['cogs_exact'] + $c['cogs_estimated'], 2);
@@ -656,7 +624,6 @@ final class AnalyticsController
                 'user_id' => $ch['user_id'],
                 'transactions' => $ch['transactions'],
                 'walkin_transactions' => $ch['walkin_transactions'],
-                'online_transactions' => $ch['online_transactions'],
                 'gross_sales' => $ch['gross_sales'],
                 'discounts' => $ch['discounts'],
                 'net_sales' => $ch['net_sales'],
@@ -679,7 +646,6 @@ final class AnalyticsController
             'summary' => $summary,
             'daily' => $daily,
             'payments' => $payments,
-            'order_types' => $orderTypes,
             'unit_mix' => $unitMixTotals,
             'unit_mix_daily' => array_values($unitMixDailyMap),
             'categories' => $categories,
@@ -710,7 +676,7 @@ final class AnalyticsController
         }
 
         $productRows = Database::fetchAll(
-            'SELECT id, sku, name, category, minimum, cost, sack_weight_kg, expiration_date, received_date, supplier, image
+            'SELECT id, sku, name, category, minimum, cost, sack_weight_kg, manufactured_date, expiration_date, received_date, supplier, image
              FROM ' . Schema::t('products') . '
              WHERE archived = 0
              ORDER BY category ASC, name ASC',
@@ -861,6 +827,7 @@ final class AnalyticsController
                 'name' => (string) $pr['name'],
                 'category' => $cat,
                 'image' => (string) ($pr['image'] ?? ''),
+                'manufactured_date' => $pr['manufactured_date'] ?: '',
                 'expiration_date' => $exp ?: '',
                 'expiry_key' => $expKey,
                 'expiry_label' => $expLabel,
@@ -920,6 +887,7 @@ final class AnalyticsController
         // Received lots history (note: product_batches tracks received quantity, not individual lot depletion).
         $batchRows = Database::fetchAll(
             'SELECT b.id, b.product_id, p.sku, COALESCE(p.name, "") AS product_name,
+                    p.manufactured_date,
                     COALESCE(p.category, "") AS category, b.variant_key, b.batch_no,
                     b.quantity AS received_quantity, b.received_date, b.expiration_date,
                     b.supplier_name, b.reference
@@ -939,6 +907,7 @@ final class AnalyticsController
                 'product_name' => (string) $b['product_name'],
                 'category' => (string) $b['category'],
                 'variant_key' => (string) $b['variant_key'],
+                'manufactured_date' => $b['manufactured_date'] ?? '',
                 'batch_no' => (string) $b['batch_no'],
                 'received_quantity' => (float) $b['received_quantity'],
                 'received_date' => $b['received_date'] ?? '',

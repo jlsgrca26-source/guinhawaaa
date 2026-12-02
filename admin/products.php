@@ -262,6 +262,10 @@
                 </select>
               </div>
               <div class="col-md-6">
+                <label class="form-label" for="productManufactured">Manufacture date</label>
+                <input class="form-control" id="productManufactured" type="date">
+              </div>
+              <div class="col-md-6">
                 <label class="form-label" for="productExpiry">Expiration date</label>
                 <input class="form-control" id="productExpiry" type="date">
                 <div class="form-text">Leave blank for products without an expiry.</div>
@@ -321,9 +325,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=product-image-fix-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=product-dates-20261202-1')) ?>" defer></script>
 </body>
 </html>

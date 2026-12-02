@@ -14,7 +14,7 @@ final class Validator
         'Liters',
     ];
     public const PAYMENT_METHODS = ['Cash', 'GCash'];
-    public const ORDER_TYPES = ['Walk-in', 'Online'];
+    public const ORDER_TYPES = ['Walk-in'];
     public const ORDER_STATUSES = ['Pending', 'Confirmed', 'Processing', 'Completed', 'Cancelled'];
     public const STOCK_OUT_REASONS = ['Customer Order', 'Usage', 'Damaged', 'Expired', 'Transfer'];
 

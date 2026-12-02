@@ -578,22 +578,6 @@
 
   function renderSalesTab() {
     var a = cache.analytics || {};
-    var types = a.order_types || [];
-    $("salesOrderTypeBars").innerHTML = types.length
-      ? types.map(function (t, i) {
-          var color = Charts.palette[i % Charts.palette.length];
-          return (
-            '<div class="mb-3">' +
-            '<div class="d-flex justify-content-between align-items-baseline mb-1">' +
-            '<strong>' + UI.escape(t.type) + "</strong>" +
-            '<span><strong>' + money(t.net_sales) + '</strong> <span class="cell-sub">(' + t.share_pct.toFixed(1) + "%)</span></span></div>" +
-            '<div class="progress" style="height:8px;background:var(--gq-soft)"><div class="progress-bar" style="width:' + Math.min(100, t.share_pct) + "%;background:" + color + '"></div></div>' +
-            '<div class="cell-sub mt-1">' + num(t.transactions) + " completed txns &middot; Avg sale " + money(t.average_sale) + "</div>" +
-            "</div>"
-          );
-        }).join("")
-      : '<div class="alert-app"><i class="bi bi-info-circle"></i><div>No completed orders in this range.</div></div>';
-
     var paySegs = (a.payments || []).map(function (p, i) {
       return {
         label: p.method,
@@ -791,6 +775,9 @@
           var variantChips = (p.variants || []).map(function (v) {
             return qtyStr(v.stock) + " " + v.unit;
           }).join(" \u00B7 ");
+          var mfgHtml = p.manufactured_date
+            ? '<span class="cell-sub d-block">Manufactured ' + UI.escape(Store.formatDate(p.manufactured_date)) + "</span>"
+            : '<span class="cell-sub d-block">No manufacture date</span>';
           var expHtml = p.expiration_date
             ? UI.statusBadge(p.expiry_label, expBadges[p.expiry_key] || "neutral") +
               '<span class="cell-sub mt-1 d-block">' + UI.escape(Store.formatDate(p.expiration_date)) + "</span>"
@@ -803,7 +790,7 @@
             "<td>" + UI.escape(p.category) + "</td>" +
             "<td>" + UI.escape(variantChips) + "</td>" +
             "<td>" + UI.statusBadge(st[0], st[1]) + "</td>" +
-            "<td>" + expHtml + "</td>" +
+            "<td>" + mfgHtml + expHtml + "</td>" +
             '<td class="text-end text-tabular">' + valHtml + "</td></tr>"
           );
         }).join("")
@@ -857,6 +844,7 @@
           var st = badgeMap[b.state] || ["Dated", "neutral"];
           return (
             '<tr><td><span class="cell-strong">' + UI.escape(b.product_name) + '</span><span class="cell-sub">' + UI.escape(b.sku) + "</span></td>" +
+            '<td class="text-nowrap">' + (b.manufactured_date ? UI.escape(Store.formatDate(b.manufactured_date)) : "\u2014") + "</td>" +
             '<td class="text-nowrap">' + UI.escape(Store.formatDate(b.expiration_date)) + "</td>" +
             "<td>" + UI.statusBadge(st[0], st[1]) + "</td>" +
             "<td><code>" + UI.escape(b.batch_no || b.reference || "\u2014") + "</code></td>" +
@@ -865,7 +853,7 @@
             "<td>" + UI.escape(b.supplier_name || "\u2014") + "</td></tr>"
           );
         }).join("")
-      : UI.emptyRow(7, "bi-calendar2-week", "No dated batches", "Dated batch receipts appear here when delivered.");
+      : UI.emptyRow(8, "bi-calendar2-week", "No dated batches", "Dated batch receipts appear here when delivered.");
   }
 
   function renderStaffTab() {
@@ -886,7 +874,7 @@
             "<td><strong>" + UI.escape(ch.cashier_name) + "</strong></td>" +
             "<td><code>" + UI.escape(ch.staff_code) + "</code></td>" +
             '<td class="text-end text-tabular">' + num(ch.transactions) + "</td>" +
-            '<td><span class="cell-sub">' + num(ch.walkin_transactions) + " POS / " + num(ch.online_transactions) + " Online</span></td>" +
+            '<td class="text-end text-tabular">' + num(ch.walkin_transactions) + "</td>" +
             '<td class="text-end text-tabular"><strong>' + money(ch.net_sales) + "</strong></td>" +
             '<td class="text-end text-tabular">' + money(ch.average_sale) + "</td>" +
             '<td class="text-end text-tabular">' + ch.share_pct.toFixed(1) + "%</td>" +
@@ -1063,16 +1051,16 @@
       },
       inventory: {
         name: "08-inventory-valuation-" + Store.todayISO() + ".csv",
-        headers: ["Product", "SKU", "Category", "On Hand (by Variant)", "Stock Status", "Expiry Date", "Expiry Status", "Valuation (At Cost)", "Cost Verified"],
+        headers: ["Product", "SKU", "Category", "On Hand (by Variant)", "Stock Status", "Manufacture Date", "Expiry Date", "Expiry Status", "Valuation (At Cost)", "Cost Verified"],
         rows: filteredInventoryRows().map(function (it) {
-          return [it.name, it.sku, it.category, it.on_hand_label, it.worst_stock_status, it.expiration_date || "None", it.expiry_label, fixed(it.valuation), it.cost_verified ? "Yes" : "No"];
+          return [it.name, it.sku, it.category, it.on_hand_label, it.worst_stock_status, it.manufactured_date || "", it.expiration_date || "None", it.expiry_label, fixed(it.valuation), it.cost_verified ? "Yes" : "No"];
         }),
       },
       expiry: {
         name: "09-expiry-and-batches-" + Store.todayISO() + ".csv",
-        headers: ["Product", "SKU", "Category", "Expiry Date", "Status", "Days Left", "Lot / Reference", "Received Date", "Lot Qty Received", "Supplier"],
+        headers: ["Product", "SKU", "Category", "Manufacture Date", "Expiry Date", "Status", "Days Left", "Lot / Reference", "Received Date", "Lot Qty Received", "Supplier"],
         rows: (inv.batches || []).map(function (b) {
-          return [b.product_name, b.sku, b.category, b.expiration_date, b.state, b.days_left, b.batch_no || b.reference, b.received_date || "", b.received_quantity, b.supplier_name];
+          return [b.product_name, b.sku, b.category, b.manufactured_date || "", b.expiration_date, b.state, b.days_left, b.batch_no || b.reference, b.received_date || "", b.received_quantity, b.supplier_name];
         }),
       },
       movements: {
@@ -1091,16 +1079,9 @@
       },
       cashiers: {
         name: "12-cashier-performance-" + suffix + ".csv",
-        headers: ["Cashier", "Staff Code", "Transactions", "POS / Walk-in", "Online", "Gross Sales", "Discounts", "Net Sales", "Avg Sale", "Share %", "Covered Gross Profit", "Covered Margin %"],
+        headers: ["Cashier", "Staff Code", "Transactions", "Walk-in transactions", "Gross Sales", "Discounts", "Net Sales", "Avg Sale", "Share %", "Covered Gross Profit", "Covered Margin %"],
         rows: filteredCashierRows().map(function (ch) {
-          return [ch.cashier_name, ch.staff_code, ch.transactions, ch.walkin_transactions, ch.online_transactions, fixed(ch.gross_sales), fixed(ch.discounts), fixed(ch.net_sales), fixed(ch.average_sale), ch.share_pct.toFixed(1) + "%", fixed(ch.gross_profit), marginText(ch.gross_margin_pct)];
-        }),
-      },
-      order_types: {
-        name: "13-order-channels-" + suffix + ".csv",
-        headers: ["Channel", "Transactions", "Gross Sales", "Discounts", "Net Sales", "Avg Sale", "Share %"],
-        rows: (a.order_types || []).map(function (ot) {
-          return [ot.type, ot.transactions, fixed(ot.gross_sales), fixed(ot.discounts), fixed(ot.net_sales), fixed(ot.average_sale), ot.share_pct.toFixed(1) + "%"];
+          return [ch.cashier_name, ch.staff_code, ch.transactions, ch.walkin_transactions, fixed(ch.gross_sales), fixed(ch.discounts), fixed(ch.net_sales), fixed(ch.average_sale), ch.share_pct.toFixed(1) + "%", fixed(ch.gross_profit), marginText(ch.gross_margin_pct)];
         }),
       },
       unit_mix: {

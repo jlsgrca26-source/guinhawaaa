@@ -132,6 +132,7 @@
                   <th class="sortable text-end">Minimum <i class="bi bi-arrow-down-up sort-icon"></i></th>
                   <th>Level</th>
                   <th class="sortable">Status <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                  <th class="sortable">Manufactured <i class="bi bi-arrow-down-up sort-icon"></i></th>
                   <th class="sortable">Expiry <i class="bi bi-arrow-down-up sort-icon"></i></th>
                   <th>Received</th>
                   <th class="text-end">Movement</th>
@@ -384,10 +385,10 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/inventory.js?v=admin-polish-20261201-5')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/inventory.js?v=product-dates-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/history.js?v=admin-polish-20261201-5')) ?>" defer></script>
 </body>
 </html>

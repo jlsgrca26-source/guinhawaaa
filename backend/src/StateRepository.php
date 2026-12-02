@@ -106,6 +106,7 @@ final class StateRepository
                 'cost' => (float) ($row['cost'] ?? 0),
                 'sack_weight_kg' => (float) ($row['sack_weight_kg'] ?? 0),
                 'awaiting_stock' => (bool) $row['awaiting_stock'],
+                'manufactured_date' => $row['manufactured_date'] ?? '',
                 'expiration_date' => $row['expiration_date'] ?? '',
                 'received_date' => $row['received_date'] ?? '',
                 'supplier' => $row['supplier'],

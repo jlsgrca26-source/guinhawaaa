@@ -33,10 +33,11 @@ final class ProductController
         $cost = Validator::number($body['cost'] ?? 0, 'Unit cost', 0);
         $sackWeight = Validator::number($body['sack_weight_kg'] ?? 0, 'Sack weight', 0, 100000);
         $image = Validator::imageReference($body['image'] ?? '', 'Product image');
+        $manufacturedDate = Validator::date($body['manufactured_date'] ?? '', 'Manufacture date');
         $receivedDate = Validator::date($body['received_date'] ?? '', 'Date item received');
         $expirationDate = Validator::date($body['expiration_date'] ?? '', 'Expiration date');
 
-        $productId = Database::transaction(function () use ($actor, $body, $name, $category, $variants, $minimum, $cost, $sackWeight, $image, $receivedDate, $expirationDate): int {
+        $productId = Database::transaction(function () use ($actor, $body, $name, $category, $variants, $minimum, $cost, $sackWeight, $image, $manufacturedDate, $receivedDate, $expirationDate): int {
             $nextIdRow = Database::fetchOne('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM ' . Schema::t('products'));
             $nextId = (int) $nextIdRow['next_id'];
             $sku = Validator::optionalText($body['sku'] ?? '', 'SKU', 40);
@@ -50,8 +51,8 @@ final class ProductController
             Database::execute(
                 'INSERT INTO ' . Schema::t('products') . '
                     (sku, barcode, name, category, subcategory, brand, description, minimum, cost, sack_weight_kg,
-                     expiration_date, received_date, supplier, image, review, notes, source, sheet_row, awaiting_stock)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                     manufactured_date, expiration_date, received_date, supplier, image, review, notes, source, sheet_row, awaiting_stock)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     $sku,
                     $barcode !== '' ? $barcode : null,
@@ -63,6 +64,7 @@ final class ProductController
                     $minimum,
                     $cost,
                     $sackWeight,
+                    $manufacturedDate,
                     $expirationDate,
                     $receivedDate,
                     Validator::optionalText($body['supplier'] ?? '', 'Supplier', 160),
@@ -209,6 +211,10 @@ final class ProductController
             if (array_key_exists('expiration_date', $body)) {
                 $fields[] = 'expiration_date = ?';
                 $params[] = Validator::date($body['expiration_date'], 'Expiration date');
+            }
+            if (array_key_exists('manufactured_date', $body)) {
+                $fields[] = 'manufactured_date = ?';
+                $params[] = Validator::date($body['manufactured_date'], 'Manufacture date');
             }
             if (array_key_exists('received_date', $body)) {
                 $fields[] = 'received_date = ?';
