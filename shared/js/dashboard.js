@@ -268,10 +268,10 @@
       (todaysTxns.length - completed) +
       " pending</span>";
 
-    renderSparklines(low);
+    renderSparklines();
   }
 
-  function renderSparklines(low) {
+  function renderSparklines() {
     var week = Store.weekSales(7).map(function (row) {
       return row.value;
     });
