@@ -519,6 +519,34 @@
       }),
       { currency: true, height: 245, emptyText: "No completed sales in this period" }
     );
+    var trendRows = (a.daily || []).filter(function (row) {
+      return row && row.date && isFinite(Number(row.net_sales));
+    });
+    var peakDay = null;
+    trendRows.forEach(function (row) {
+      if (!peakDay || Number(row.net_sales) > Number(peakDay.net_sales)) peakDay = row;
+    });
+    var trendInsight = $("overviewTrendInsight");
+    if (trendInsight) {
+      if (peakDay && Number(peakDay.net_sales) > 0) {
+        var peakSales = Number(peakDay.net_sales);
+        var averageDailySales = Number(s.daily_average) || 0;
+        var averageComparison = averageDailySales > 0
+          ? " That is " + (peakSales / averageDailySales).toFixed(1) + "x the selected-period daily average of " + money(averageDailySales) + "."
+          : "";
+        trendInsight.innerHTML =
+          '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span><strong>Trend insight:</strong> Sales peaked on ' +
+          UI.escape(Store.formatDate(peakDay.date)) +
+          " at <strong>" +
+          money(peakSales) +
+          "</strong>." +
+          averageComparison +
+          " Review that day's orders to see which products drove the peak.</span></div>";
+      } else {
+        trendInsight.innerHTML =
+          '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>No completed sales in this period, so there is no daily peak to highlight.</span></div>';
+      }
+    }
 
     // Profitability split chart (Covered Cost + Gross Profit + Uncovered)
     var profitSegs = [];
@@ -653,7 +681,8 @@
     );
     $("productCategoryLegend").innerHTML = catSegs.length ? Charts.legendHTML(catSegs) : '<div class="cell-sub">No category sales recorded.</div>';
 
-    var topTen = (a.products || []).slice(0, 8);
+    var productRows = a.products || [];
+    var topTen = productRows.slice(0, 8);
     Charts.barChart(
       $("productTopChart"),
       topTen.map(function (p, i) {
@@ -666,6 +695,35 @@
       }),
       { currency: true, height: 260, emptyText: "No completed product sales in this period" }
     );
+    var productTopInsight = $("productTopInsight");
+    if (productTopInsight) {
+      var leader = productRows[0];
+      var leaderSales = leader ? Number(leader.net_sales) || 0 : 0;
+      var runnerUp = productRows[1];
+      var runnerSales = runnerUp ? Number(runnerUp.net_sales) || 0 : 0;
+      if (leader && leaderSales > 0) {
+        var leadComparison = runnerSales > 0
+          ? " It led " +
+            UI.escape(runnerUp.product_name) +
+            " by " +
+            money(leaderSales - runnerSales) +
+            " (" +
+            (((leaderSales - runnerSales) / runnerSales) * 100).toFixed(1) +
+            "%)."
+          : "";
+        productTopInsight.innerHTML =
+          '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span><strong>Product insight:</strong> ' +
+          UI.escape(leader.product_name) +
+          " led with <strong>" +
+          money(leaderSales) +
+          "</strong> in net sales." +
+          leadComparison +
+          " Use this ranking to guide merchandising and restock planning.</span></div>";
+      } else {
+        productTopInsight.innerHTML =
+          '<div class="insight-item"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>No completed product sales in this period, so there is no top product to highlight.</span></div>';
+      }
+    }
 
     $("categoryProfitBody").innerHTML = cats.length
       ? cats.map(function (c) {

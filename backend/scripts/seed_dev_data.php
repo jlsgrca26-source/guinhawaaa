@@ -152,20 +152,22 @@ try {
 
     // 5. Realistic poultry supply products — each with a distinct expiry date
     // covering expired (< 0), near-expiry (1..30 days), and fresh (> 30 days).
+    // Feed costs use net sack cost after a PHP 100 supplier discount; kilogram
+    // retail prices add PHP 15/kg and sack wholesale prices add PHP 100/sack.
     $products = [
         [
             'sku' => 'DEV-FD-001',
             'name' => 'Integra 1000 Chick Booster',
             'category' => 'Feeds',
-            'cost' => 1780.00,
+            'cost' => 33.60,
             'min' => 10,
             'sack_kg' => 50.0,
             'supplier_code' => 'SUP-DEV-001',
             'received' => $daysFromToday(-28),
             'expiry' => $daysFromToday(14), // near expiry
             'variants' => [
-                ['A', 'Kilograms', 44.00, 18.0, 10],
-                ['B', 'Sacks', 2020.00, 12.0, 4],
+                ['A', 'Kilograms', 48.60, 18.0, 10],
+                ['B', 'Sacks', 1780.00, 12.0, 4],
             ],
             'image' => 'feed-sack.svg',
         ],
@@ -173,15 +175,15 @@ try {
             'sku' => 'DEV-FD-002',
             'name' => 'Layer Mash 16% Crumble',
             'category' => 'Feeds',
-            'cost' => 1520.00,
+            'cost' => 28.40,
             'min' => 10,
             'sack_kg' => 50.0,
             'supplier_code' => 'SUP-DEV-001',
             'received' => $daysFromToday(-18),
             'expiry' => $daysFromToday(95), // fresh
             'variants' => [
-                ['A', 'Kilograms', 38.00, 26.0, 10],
-                ['B', 'Sacks', 1780.00, 15.0, 5],
+                ['A', 'Kilograms', 43.40, 26.0, 10],
+                ['B', 'Sacks', 1520.00, 15.0, 5],
             ],
             'image' => 'feed-sack.svg',
         ],
@@ -189,15 +191,15 @@ try {
             'sku' => 'DEV-FD-003',
             'name' => 'Broiler Finisher Pellets',
             'category' => 'Feeds',
-            'cost' => 1610.00,
+            'cost' => 30.20,
             'min' => 8,
             'sack_kg' => 50.0,
             'supplier_code' => 'SUP-DEV-003',
             'received' => $daysFromToday(-14),
             'expiry' => $daysFromToday(140), // fresh
             'variants' => [
-                ['A', 'Kilograms', 41.00, 0.0, 10], // 0 kg retail, sealed sacks available
-                ['B', 'Sacks', 1890.00, 9.0, 4],
+                ['A', 'Kilograms', 45.20, 0.0, 10], // 0 kg retail, sealed sacks available
+                ['B', 'Sacks', 1610.00, 9.0, 4],
             ],
             'image' => 'feed-sack.svg',
         ],
@@ -205,15 +207,15 @@ try {
             'sku' => 'DEV-FD-004',
             'name' => 'Cracked Corn Mix 25kg',
             'category' => 'Feeds',
-            'cost' => 880.00,
+            'cost' => 31.20,
             'min' => 8,
             'sack_kg' => 25.0,
             'supplier_code' => 'SUP-DEV-003',
             'received' => $daysFromToday(-22),
             'expiry' => $daysFromToday(22), // near expiry
             'variants' => [
-                ['A', 'Kilograms', 42.00, 12.5, 8],
-                ['B', 'Sacks', 990.00, 10.0, 4],
+                ['A', 'Kilograms', 46.20, 12.5, 8],
+                ['B', 'Sacks', 880.00, 10.0, 4],
             ],
             'image' => 'feed-sack.svg',
         ],
@@ -426,26 +428,26 @@ try {
     // 6. Sample POS sales across the last 7 days (Cash & GCash)
     $sampleSales = [
         ['DEV-RCP-001', 'DEV-TXN-001', -6, 'Cash', [
-            ['DEV-FD-001', 'A', 'Integra 1000 Chick Booster', 'Feeds', 'Kilograms', 5.0, 44.00],
+            ['DEV-FD-001', 'A', 'Integra 1000 Chick Booster', 'Feeds', 'Kilograms', 5.0, 48.60],
             ['DEV-ET-001', 'A', '30-Cell Molded Egg Tray', 'Egg Trays', 'Trays', 4.0, 20.00],
         ]],
         ['DEV-RCP-002', 'DEV-TXN-002', -5, 'GCash', [
-            ['DEV-FD-002', 'B', 'Layer Mash 16% Crumble', 'Feeds', 'Sacks', 1.0, 1780.00],
+            ['DEV-FD-002', 'B', 'Layer Mash 16% Crumble', 'Feeds', 'Sacks', 1.0, 1520.00],
         ]],
         ['DEV-RCP-003', 'DEV-TXN-003', -4, 'Cash', [
             ['DEV-SP-001', 'A', 'Calcium + D3 Shell Booster 1L', 'Supplements', 'Bottles', 2.0, 280.00],
             ['DEV-VT-002', 'A', 'Vetracin Gold Poultry Sachet', 'Vitamins', 'Packs', 3.0, 35.00],
         ]],
         ['DEV-RCP-004', 'DEV-TXN-004', -2, 'GCash', [
-            ['DEV-FD-004', 'B', 'Cracked Corn Mix 25kg', 'Feeds', 'Sacks', 1.0, 990.00],
+            ['DEV-FD-004', 'B', 'Cracked Corn Mix 25kg', 'Feeds', 'Sacks', 1.0, 880.00],
             ['DEV-AC-001', 'A', 'Automatic Bell Drinker 4L', 'Accessories', 'Pieces', 2.0, 265.00],
         ]],
         ['DEV-RCP-005', 'DEV-TXN-005', -1, 'Cash', [
-            ['DEV-FD-001', 'B', 'Integra 1000 Chick Booster', 'Feeds', 'Sacks', 1.0, 2020.00],
+            ['DEV-FD-001', 'B', 'Integra 1000 Chick Booster', 'Feeds', 'Sacks', 1.0, 1780.00],
             ['DEV-MD-001', 'A', 'Coccidiostat Oral Solution 250mL', 'Medicine', 'Bottles', 1.0, 310.00],
         ]],
         ['DEV-RCP-006', 'DEV-TXN-006', 0, 'Cash', [
-            ['DEV-FD-002', 'A', 'Layer Mash 16% Crumble', 'Feeds', 'Kilograms', 4.5, 38.00],
+            ['DEV-FD-002', 'A', 'Layer Mash 16% Crumble', 'Feeds', 'Kilograms', 4.5, 43.40],
             ['DEV-ET-001', 'A', '30-Cell Molded Egg Tray', 'Egg Trays', 'Trays', 5.0, 20.00],
         ]],
     ];
