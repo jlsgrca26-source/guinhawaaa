@@ -43,6 +43,7 @@
   var editingId = null;
   var imageTouched = false;
   var uploadedImagePath = "";
+  var uploadedImageFile = null;
   var managedCategories = [];
   var session = Store.getSession();
   var canManage = !session || session.role !== "Cashier";
@@ -240,6 +241,18 @@
       : '<i class="bi bi-image" aria-hidden="true"></i>';
   }
 
+  function validImageFile(file) {
+    if (file.size > 2 * 1024 * 1024) {
+      UI.toast("Images must be 2 MB or smaller.", { type: "warning", title: "Image too large" });
+      return false;
+    }
+    if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+      UI.toast("Only PNG, JPG and WebP images are allowed.", { type: "warning", title: "Invalid format" });
+      return false;
+    }
+    return true;
+  }
+
   function uploadSelectedImage() {
     var input = $("productImageFile");
     if (!input || !input.files || !input.files.length) {
@@ -247,25 +260,17 @@
       return;
     }
     var file = input.files[0];
-    if (file.size > 2 * 1024 * 1024) {
-      UI.toast("Images must be 2 MB or smaller.", { type: "warning", title: "Image too large" });
-      return;
-    }
-    if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
-      UI.toast("Only PNG, JPG and WebP images are allowed.", { type: "warning", title: "Invalid format" });
-      return;
-    }
+    if (!validImageFile(file)) return;
     var button = $("uploadImageBtn");
-    button.disabled = true;
-    button.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Uploading…';
+    UI.busy(button, true, "Uploading…");
     Store.uploadImage(file).then(function (result) {
-      button.disabled = false;
-      button.innerHTML = '<i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> Upload image';
+      UI.busy(button, false);
       if (!result.ok) {
         UI.toast(result.message, { type: "danger", title: "Upload failed" });
         return;
       }
       uploadedImagePath = result.path;
+      uploadedImageFile = file;
       selectImage(result.path);
       updateImagePreview(result.path);
       imageTouched = true;
@@ -413,6 +418,7 @@
     editingId = productId || null;
     imageTouched = false;
     uploadedImagePath = "";
+    uploadedImageFile = null;
     if ($("productImageFile")) $("productImageFile").value = "";
     var form = $("productForm");
     form.reset();
@@ -590,10 +596,33 @@
 
     var values = collectForm();
     var button = $("saveProductBtn");
-    button.disabled = true;
+    var fileInput = $("productImageFile");
+    var file = fileInput && fileInput.files && fileInput.files[0];
 
+    if (file && uploadedImageFile !== file) {
+      if (!validImageFile(file)) return;
+      UI.busy(button, true, "Uploading image…");
+      Store.uploadImage(file).then(function (upload) {
+        if (!upload.ok) {
+          UI.busy(button, false);
+          UI.toast(upload.message, { type: "danger", title: "Upload failed" });
+          return;
+        }
+        uploadedImagePath = upload.path;
+        uploadedImageFile = file;
+        values.image = upload.path;
+        saveProductValues(values, button);
+      });
+      return;
+    }
+
+    saveProductValues(values, button);
+  }
+
+  function saveProductValues(values, button) {
+    UI.busy(button, true, "Saving product…");
     var result = Store.saveProduct(values, editingId);
-    button.disabled = false;
+    UI.busy(button, false);
 
     if (!result.ok) {
       UI.toast(result.message, { type: "danger", title: "Product not saved" });
@@ -743,6 +772,8 @@
       var chosen = document.querySelector('#imagePicker input[name="productImage"]:checked');
       if (chosen) {
         uploadedImagePath = "";
+        uploadedImageFile = null;
+        if ($("productImageFile")) $("productImageFile").value = "";
         updateImagePreview(Store.productImage({ image: chosen.value }));
       }
     });
@@ -767,6 +798,9 @@
     if ($("productImageFile")) {
       $("productImageFile").addEventListener("change", function (event) {
         var file = event.target.files && event.target.files[0];
+        uploadedImagePath = "";
+        uploadedImageFile = null;
+        imageTouched = !!file;
         if (file && file.type && file.type.indexOf("image/") === 0) {
           updateImagePreview(URL.createObjectURL(file));
         }
