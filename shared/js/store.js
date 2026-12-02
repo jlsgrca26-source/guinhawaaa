@@ -1375,6 +1375,28 @@
     return { ok: true };
   }
 
+  function updateProductImage(productId, image) {
+    var id = Number(productId);
+    if (!Number.isInteger(id) || id < 1) {
+      return { ok: false, message: "Product not found." };
+    }
+
+    var reference = imageReference(image);
+    if (!reference) {
+      return { ok: false, message: "Choose a valid product image." };
+    }
+
+    var result = api("PUT", "/products/" + id, { image: reference });
+    if (!result.ok) {
+      handleUnauthorized(result);
+      return { ok: false, message: result.message };
+    }
+    if (!refreshFromResponse(result)) {
+      return { ok: false, message: "The image was saved, but the catalog could not be refreshed." };
+    }
+    return { ok: true };
+  }
+
   function archiveProduct(id) {
     var product = findProduct(id);
     if (!product) return { ok: false, message: "Product not found." };
@@ -2216,6 +2238,7 @@
 
     /* writes */
     saveProduct: saveProduct,
+    updateProductImage: updateProductImage,
     archiveProduct: archiveProduct,
     adjustStock: adjustStock,
     openSack: openSack,

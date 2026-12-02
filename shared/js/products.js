@@ -44,6 +44,7 @@
   var imageTouched = false;
   var uploadedImagePath = "";
   var uploadedImageFile = null;
+  var previewObjectUrl = "";
   var managedCategories = [];
   var session = Store.getSession();
   var canManage = !session || session.role !== "Cashier";
@@ -71,6 +72,15 @@
   function supplierName(product) {
     var supplier = Store.findSupplier(product.supplierId);
     return supplier ? supplier.name : "Not linked";
+  }
+
+  function imageViewerUrl(source, name) {
+    return Store.url(
+      "admin/product-image.php?src=" +
+        encodeURIComponent(source) +
+        "&name=" +
+        encodeURIComponent(name || "Product image")
+    );
   }
 
   function filteredProducts() {
@@ -155,11 +165,22 @@
         .map(function (product) {
           var stock = Store.stockState(product);
           var statusVariant = product.status === "Active" ? "success" : "neutral";
+          var productImage = Store.productImage(product);
+          var imageChangeControl = canManage
+            ? '<label class="product-thumb-change" title="Change ' + UI.escape(product.name) + ' image">' +
+              '<input class="product-thumb-change__input" type="file" data-product-image-id="' + UI.escape(product.id) + '" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="Change image for ' + UI.escape(product.name) + '">' +
+              '<i class="bi bi-camera-fill" aria-hidden="true"></i>' +
+              "</label>"
+            : "";
           return (
             '<tr data-id="' + UI.escape(product.id) + '">' +
             "<td>" +
             '<div class="product-cell">' +
-            '<img class="product-thumb" src="' + Store.productImage(product) + '" alt="" width="42" height="42">' +
+            '<div class="product-thumb-wrap">' +
+            '<a class="product-thumb-button" href="' + UI.escape(imageViewerUrl(productImage, product.name)) + '" target="_blank" rel="noopener" aria-label="Open ' + UI.escape(product.name) + ' image preview">' +
+            '<img class="product-thumb" src="' + UI.escape(productImage) + '" alt="" width="42" height="42">' +
+            "</a>" + imageChangeControl +
+            "</div>" +
             "<div>" +
             '<span class="cell-strong">' + UI.escape(product.name) + "</span>" +
             '<span class="cell-sub">' + UI.escape(product.sku) + " &middot; " + UI.escape(product.unit) + "</span>" +
@@ -235,11 +256,32 @@
   }
 
   function updateImagePreview(source) {
+    if (previewObjectUrl) {
+      URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = "";
+    }
+    renderImagePreview(source);
+  }
+
+  function renderImagePreview(source) {
     var host = $("imagePreview");
     if (!host) return;
+    if (source) {
+      host.href = imageViewerUrl(source, "Product image");
+      host.target = "_blank";
+      host.rel = "noopener";
+    } else {
+      host.removeAttribute("href");
+    }
     host.innerHTML = source
       ? '<img src="' + UI.escape(source) + '" alt="Product image preview">'
       : '<i class="bi bi-image" aria-hidden="true"></i>';
+  }
+
+  function previewImageFile(file) {
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = URL.createObjectURL(file);
+    renderImagePreview(previewObjectUrl);
   }
 
   function validImageFile(file) {
@@ -247,7 +289,9 @@
       UI.toast("Images must be 2 MB or smaller.", { type: "warning", title: "Image too large" });
       return false;
     }
-    if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+    var supportedMime = /^image\/(png|jpeg|webp)$/i.test(file.type || "");
+    var supportedExtension = /\.(png|jpe?g|webp)$/i.test(file.name || "");
+    if (!supportedMime && !supportedExtension) {
       UI.toast("Only PNG, JPG and WebP images are allowed.", { type: "warning", title: "Invalid format" });
       return false;
     }
@@ -262,6 +306,7 @@
     }
     var file = input.files[0];
     if (!validImageFile(file)) return;
+    previewImageFile(file);
     var button = $("uploadImageBtn");
     UI.busy(button, true, "Uploading…");
     Store.uploadImage(file).then(function (result) {
@@ -276,6 +321,58 @@
       updateImagePreview(result.path);
       imageTouched = true;
       UI.toast("Image uploaded. Save the product to apply it.", { title: "Upload complete" });
+    });
+  }
+
+  function changeCatalogImage(input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    input.value = "";
+    if (!validImageFile(file)) return;
+
+    var product = Store.findProduct(input.getAttribute("data-product-image-id"));
+    var wrapper = input.closest(".product-thumb-wrap");
+    var image = wrapper ? wrapper.querySelector(".product-thumb") : null;
+    var imageLink = wrapper ? wrapper.querySelector(".product-thumb-button") : null;
+    var control = input.closest(".product-thumb-change");
+    if (!product || !image || !imageLink || !control) {
+      UI.toast("Could not find this product image.", { type: "danger", title: "Image not changed" });
+      return;
+    }
+
+    var previousSource = image.src;
+    var previousLink = imageLink.href;
+    var previewSource = URL.createObjectURL(file);
+    image.src = previewSource;
+    imageLink.href = imageViewerUrl(previewSource, product.name);
+    input.disabled = true;
+    control.classList.add("is-uploading");
+    control.setAttribute("aria-busy", "true");
+
+    Store.uploadImage(file).then(function (upload) {
+      if (!upload.ok) {
+        image.src = previousSource;
+        imageLink.href = previousLink;
+        UI.toast(upload.message, { type: "danger", title: "Upload failed" });
+        return;
+      }
+
+      var saved = Store.updateProductImage(product.productId, upload.path);
+      if (!saved.ok) {
+        image.src = previousSource;
+        imageLink.href = previousLink;
+        UI.toast(saved.message, { type: "danger", title: "Image not changed" });
+        return;
+      }
+
+      renderAll();
+      UI.refreshBadges();
+      UI.toast(product.name + " image was updated.", { title: "Image saved" });
+    }).then(function () {
+      URL.revokeObjectURL(previewSource);
+      input.disabled = false;
+      control.classList.remove("is-uploading");
+      control.removeAttribute("aria-busy");
     });
   }
 
@@ -801,12 +898,15 @@
     if ($("productImageFile")) {
       $("productImageFile").addEventListener("change", function (event) {
         var file = event.target.files && event.target.files[0];
+        if (!file) return;
+        if (!validImageFile(file)) {
+          event.target.value = "";
+          return;
+        }
         uploadedImagePath = "";
         uploadedImageFile = null;
-        imageTouched = !!file;
-        if (file && file.type && file.type.indexOf("image/") === 0) {
-          updateImagePreview(URL.createObjectURL(file));
-        }
+        imageTouched = true;
+        previewImageFile(file);
       });
     }
 
@@ -821,10 +921,18 @@
         deleteProduct(deleteButton.getAttribute("data-delete"));
       }
     });
+    $("productsBody").addEventListener("change", function (event) {
+      var input = event.target.closest("[data-product-image-id]");
+      if (input) changeCatalogImage(input);
+    });
 
     $("productModal").addEventListener("hidden.bs.modal", function () {
       editingId = null;
       $("productForm").classList.remove("was-validated");
+      if (previewObjectUrl) {
+        URL.revokeObjectURL(previewObjectUrl);
+        previewObjectUrl = "";
+      }
     });
   }
 

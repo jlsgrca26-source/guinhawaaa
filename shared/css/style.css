@@ -1794,6 +1794,72 @@ a {
   background: var(--gq-soft);
 }
 
+.product-thumb-wrap {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+
+.product-thumb-button {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  cursor: zoom-in;
+  text-decoration: none;
+}
+
+.product-thumb-change {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 2px solid var(--gq-surface);
+  border-radius: 50%;
+  background: var(--gq-emerald);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.product-thumb-change:hover {
+  background: var(--gq-emerald-dark, var(--gq-emerald));
+  transform: scale(1.08);
+}
+
+.product-thumb-change:focus-within {
+  outline: 3px solid var(--gq-emerald);
+  outline-offset: 3px;
+}
+
+.product-thumb-change__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.product-thumb-change.is-uploading {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.product-thumb-button:focus-visible,
+.image-upload__preview:focus-visible {
+  outline: 3px solid var(--gq-emerald);
+  outline-offset: 3px;
+}
+
 .product-thumb--lg {
   width: 56px;
   height: 56px;
@@ -4201,21 +4267,63 @@ body[data-page="dashboard"] #recentTransactionsPanel .cell-sub {
   flex-wrap: wrap;
   gap: 14px;
   align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--gq-line);
+  border-radius: 14px;
+  background: var(--gq-surface-2, var(--gq-surface));
+}
+
+.image-upload__preview-wrap {
+  position: relative;
+  flex: 0 0 104px;
+  width: 104px;
+  height: 104px;
 }
 
 .image-upload__preview {
   display: flex;
-  flex: 0 0 84px;
-  width: 84px;
-  height: 84px;
+  width: 104px;
+  height: 104px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 1px dashed var(--gq-line-strong);
-  border-radius: 10px;
-  background: var(--gq-surface-2, var(--gq-surface));
+  border: 1px solid var(--gq-line-strong);
+  border-radius: 14px;
+  background: var(--gq-surface);
   color: var(--gq-muted);
   font-size: 1.6rem;
+  padding: 0;
+  cursor: zoom-in;
+}
+
+.image-upload__change-button {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 2px solid var(--gq-surface);
+  border-radius: 999px;
+  background: var(--gq-emerald);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.image-upload__change-button:hover {
+  background: var(--gq-emerald-dark, var(--gq-emerald));
+}
+
+.image-upload__change-button:focus-visible {
+  outline: 3px solid var(--gq-emerald);
+  outline-offset: 3px;
 }
 
 .image-upload__preview img {
@@ -4227,6 +4335,65 @@ body[data-page="dashboard"] #recentTransactionsPanel .cell-sub {
 .image-upload__control {
   flex: 1 1 220px;
   min-width: 200px;
+}
+
+.product-image-viewer-page {
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--gq-bg);
+}
+
+.product-image-viewer {
+  width: min(100%, 900px);
+  margin: 0 auto;
+}
+
+.product-image-viewer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.product-image-viewer__heading {
+  min-width: 0;
+  text-align: right;
+}
+
+.product-image-viewer__heading h1 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.product-image-viewer__heading p {
+  margin: 3px 0 0;
+  color: var(--gq-muted);
+  font-size: 0.85rem;
+}
+
+.product-image-viewer__card {
+  overflow: hidden;
+  border: 1px solid var(--gq-line);
+  border-radius: 16px;
+  background: var(--gq-surface);
+  box-shadow: var(--gq-shadow-sm);
+}
+
+.product-image-viewer__stage {
+  display: grid;
+  min-height: 220px;
+  max-height: 72vh;
+  place-items: center;
+  padding: 20px;
+  background: var(--gq-surface-2);
+}
+
+.product-image-viewer__stage img {
+  display: block;
+  max-width: min(100%, 560px);
+  max-height: 66vh;
+  object-fit: contain;
 }
 
 .image-choice {

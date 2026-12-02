@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=product-image-viewer-20261202-1')) ?>">
 </head>
 <body data-page="products">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -277,13 +277,19 @@
               <div class="col-12">
                 <label class="form-label">Product image</label>
                 <div class="image-upload">
-                  <div class="image-upload__preview" id="imagePreview"><img src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/assets/products/generic.svg')) ?>" alt="Image preview"></div>
+                  <div class="image-upload__preview-wrap">
+                    <a class="image-upload__preview" id="imagePreview" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('admin/product-image.php') . '?src=' . rawurlencode(\Guinhawa\Web::url('shared/assets/products/generic.svg')) . '&name=' . rawurlencode('Product image')) ?>" target="_blank" rel="noopener" aria-label="Open product image preview"><img src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/assets/products/generic.svg')) ?>" alt="Product image preview"></a>
+                    <label class="image-upload__change-button" for="productImageFile" title="Choose a new product image">
+                      <i class="bi bi-camera-fill" aria-hidden="true"></i><span>Change</span>
+                    </label>
+                  </div>
                   <div class="image-upload__control">
-                    <input class="form-control" type="file" id="productImageFile" accept="image/png,image/jpeg,image/webp">
-                    <div class="form-text">PNG, JPG or WebP &middot; maximum 2 MB.</div>
+                    <input class="form-control" type="file" id="productImageFile" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+                    <div class="form-text">PNG, JPG or WebP &middot; maximum 2 MB. Use the camera icon to choose a replacement, or click the image to open full size.</div>
                     <button class="btn btn-outline-app btn-sm mt-2" type="button" id="uploadImageBtn"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> Upload image</button>
                   </div>
                 </div>
+                <div class="form-text mt-2">Click Save product to replace the current catalog image.</div>
                 <div class="form-text mt-2">Or choose a built-in illustration:</div>
                 <div class="image-picker" id="imagePicker"></div>
               </div>
@@ -325,9 +331,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-row-image-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=product-dates-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=product-image-viewer-20261202-1')) ?>" defer></script>
 </body>
 </html>
