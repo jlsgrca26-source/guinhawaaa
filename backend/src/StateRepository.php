@@ -197,7 +197,14 @@ final class StateRepository
             'SELECT id, order_no AS receipt_no, customer, customer_id,
                     COALESCE(legacy_order_type, "Walk-in") AS order_type,
                     subtotal, discount, total, payment_method, amount_tendered, change_due,
-                    CASE WHEN status = "completed" THEN "Paid" ELSE status END AS status,
+                    CASE status
+                        WHEN "completed" THEN "Paid"
+                        WHEN "paid" THEN "Paid"
+                        WHEN "pending" THEN "Pending"
+                        WHEN "refunded" THEN "Refunded"
+                        WHEN "void" THEN "Void"
+                        ELSE status
+                    END AS status,
                     cashier, staff_code AS staff_id, transaction_id,
                     order_date AS sale_date, created_at
              FROM ' . Schema::t('orders') . '

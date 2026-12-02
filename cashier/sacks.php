@@ -93,6 +93,14 @@
 
           <div class="pos-payment">
             <div>
+              <label class="form-label" for="sackPaymentStatus">Payment status</label>
+              <select class="form-select form-select-sm" id="sackPaymentStatus">
+                <option value="Completed">Paid</option>
+                <option value="Pending">Pending</option>
+              </select>
+              <div class="form-text" id="sackPaymentStatusHelp">Choose Pending only if payment has not been received.</div>
+            </div>
+            <div>
               <label class="form-label d-flex align-items-center justify-content-between">
                 <span>Payment method</span>
                 <span class="pos-payment__hint">Cash or GCash only</span>
@@ -138,7 +146,7 @@
             </div>
 
             <button class="btn btn-brand pos-checkout" type="button" id="sackCheckout">
-              <span><i class="bi bi-check2-circle" aria-hidden="true"></i> Complete sale</span>
+              <span id="sackCheckoutLabel"><i class="bi bi-check2-circle" aria-hidden="true"></i> Complete sale</span>
               <span class="pos-checkout__total text-tabular" id="sackCheckoutTotal">&#8369;0.00</span>
             </button>
           </div>
@@ -280,9 +288,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=pending-payments-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=retail-pos-20261201-4')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/sacks.js?v=retail-pos-20261201-4')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=pending-payments-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/sacks.js?v=pending-payments-20261202-1')) ?>" defer></script>
 </body>
 </html>

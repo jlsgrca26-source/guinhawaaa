@@ -45,6 +45,7 @@
       customer: "Walk-in Customer",
       discount: 0,
       payment: "Cash",
+      paymentStatus: "Completed",
       cashReceived: "",
     };
   }
@@ -73,6 +74,9 @@
       }
       if (parsed.payment === "GCash" || parsed.payment === "Cash") {
         base.payment = parsed.payment;
+      }
+      if (parsed.paymentStatus === "Pending" || parsed.paymentStatus === "Completed") {
+        base.paymentStatus = parsed.paymentStatus;
       }
       if (parsed.cashReceived !== undefined && parsed.cashReceived !== null) {
         base.cashReceived = String(parsed.cashReceived);
@@ -259,6 +263,11 @@
       return hidden ? hidden.value : state.payment || "Cash";
     }
 
+    function paymentStatus() {
+      var select = $(cfg.statusId);
+      return select && select.value === "Pending" ? "Pending" : "Completed";
+    }
+
     function cashReceived() {
       var input = $(cfg.cashId);
       return input ? Number(input.value) || 0 : Number(state.cashReceived) || 0;
@@ -272,12 +281,23 @@
       if (!changeBox || !changeValue) return;
 
       var isCash = paymentMethod() === "Cash";
-      if (cashRow) cashRow.classList.toggle("d-none", !isCash);
-      if (gcashNote) gcashNote.classList.toggle("d-none", isCash);
+      var pending = paymentStatus() === "Pending";
+      if (cashRow) cashRow.classList.toggle("d-none", !isCash || pending);
+      if (gcashNote) gcashNote.classList.toggle("d-none", isCash || pending);
+      if ($(cfg.statusHelpId)) {
+        $(cfg.statusHelpId).textContent = pending
+          ? "Stock is deducted now. Mark the sale paid after collecting payment."
+          : "Choose Pending only if payment has not been received.";
+      }
+      if ($(cfg.checkoutLabelId)) {
+        $(cfg.checkoutLabelId).innerHTML = pending
+          ? '<i class="bi bi-clock-history" aria-hidden="true"></i> Record pending sale'
+          : '<i class="bi bi-check2-circle" aria-hidden="true"></i> Complete sale';
+      }
 
-      if (!isCash) {
+      if (pending || !isCash) {
         changeBox.classList.remove("is-short");
-        changeValue.textContent = "\u2014";
+        changeValue.textContent = pending ? "Pending" : "\u2014";
         return;
       }
 
@@ -409,6 +429,7 @@
       if ($(cfg.customerId)) $(cfg.customerId).value = state.customer || "Walk-in Customer";
       if ($(cfg.discountId)) $(cfg.discountId).value = String(state.discount || 0);
       if ($(cfg.paymentId)) $(cfg.paymentId).value = state.payment || "Cash";
+      if ($(cfg.statusId)) $(cfg.statusId).value = state.paymentStatus || "Completed";
       syncChoiceGroup(cfg.paymentGroupId, state.payment || "Cash");
       if ($(cfg.cashId)) $(cfg.cashId).value = state.cashReceived || "";
     }
@@ -627,6 +648,7 @@
           ? receiptRow("Discount", "&minus;" + Store.money(txn.discount))
           : "") +
         receiptRow("Payment method", UI.escape(txn.payment || "Cash")) +
+        receiptRow("Payment status", txn.status === "Pending" ? "PENDING" : "PAID") +
         receiptRow("TOTAL AMOUNT", Store.money(txn.total), "receipt__row--total") +
         (cash.paid != null
           ? '<div class="receipt__divider"></div>' +
@@ -746,8 +768,9 @@
       }
 
       var method = paymentMethod();
+      var status = paymentStatus();
       var amountDue = total();
-      var tendered = method === "Cash" ? cashReceived() : null;
+      var tendered = status === "Pending" ? 0 : method === "Cash" ? cashReceived() : amountDue;
 
       if (amountDue <= 0) {
         UI.toast("The sale total must be greater than zero.", {
@@ -757,7 +780,7 @@
         return;
       }
 
-      if (method === "Cash" && tendered < amountDue) {
+      if (status !== "Pending" && method === "Cash" && tendered < amountDue) {
         if ($(cfg.changeId)) $(cfg.changeId).classList.add("is-short");
         UI.toast(
           "Cash received (" +
@@ -773,7 +796,7 @@
 
       var button = $(cfg.checkoutId);
       var currentUser = Store.getCurrentUser();
-      UI.busy(button, true, "Completing sale\u2026");
+      UI.busy(button, true, status === "Pending" ? "Recording pending sale\u2026" : "Completing sale\u2026");
 
       window.setTimeout(function () {
         var result = Store.addTransaction({
@@ -782,8 +805,9 @@
             "Walk-in Customer",
           cashierId: currentUser ? currentUser.id : "",
           payment: method,
+          status: status,
           discount: discountValue(),
-          amountTendered: method === "Cash" ? tendered : amountDue,
+          amountTendered: tendered,
           items: state.items.map(function (line) {
             return { productId: line.productId, qty: line.qty };
           }),
@@ -796,7 +820,7 @@
           return;
         }
 
-        var change = method === "Cash" ? round(tendered - amountDue) : null;
+        var change = status === "Pending" || method !== "Cash" ? null : round(tendered - amountDue);
         clearCart(true);
         if (typeof cfg.onAfterCheckout === "function") {
           cfg.onAfterCheckout(result);
@@ -804,10 +828,10 @@
 
         UI.toast(
           result.transaction.invoice +
-            " completed for " +
+            (status === "Pending" ? " recorded with payment pending for " : " completed for ") +
             Store.money(result.transaction.total) +
             ".",
-          { type: "success", title: "Sale recorded", delay: 4000 }
+          { type: status === "Pending" ? "warning" : "success", title: status === "Pending" ? "Pending sale recorded" : "Sale recorded", delay: 4000 }
         );
 
         if (result.openedSacks && result.openedSacks.length) {
@@ -935,6 +959,14 @@
         persist();
         renderChange();
       });
+
+      if ($(cfg.statusId)) {
+        $(cfg.statusId).addEventListener("change", function () {
+          state.paymentStatus = this.value === "Pending" ? "Pending" : "Completed";
+          persist();
+          renderSummary();
+        });
+      }
 
       if ($(cfg.clearId)) {
         $(cfg.clearId).addEventListener("click", function () {

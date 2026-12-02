@@ -1460,6 +1460,7 @@
     var body = {
       items: lines,
       payment_method: payload.payment === "GCash" ? "GCash" : "Cash",
+      status: payload.status === undefined ? "Completed" : payload.status,
       customer: payload.customer || "Walk-in Customer",
       // New sales never submit an order type. The API defaults to Walk-in so
       // historic transactions and receipts keep their recorded value.

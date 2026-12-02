@@ -493,7 +493,7 @@
     actions.innerHTML = "";
     if (txn.status === "Pending") {
       actions.innerHTML =
-        '<button type="button" class="btn btn-brand" data-mark="Completed"><i class="bi bi-check2-circle" aria-hidden="true"></i> Mark completed</button>';
+        '<button type="button" class="btn btn-brand" data-mark="Completed"><i class="bi bi-check2-circle" aria-hidden="true"></i> Mark paid</button>';
     } else if (txn.status === "Completed") {
       actions.innerHTML =
         '<button type="button" class="btn btn-outline-app" data-print-receipt><i class="bi bi-printer" aria-hidden="true"></i> Print receipt</button> ' +
@@ -516,20 +516,24 @@
     var message =
       status === "Refunded"
         ? "Mark " + txn.invoice + " as refunded? Stock is not restored automatically; adjust inventory separately if the goods come back."
-        : "Mark " + txn.invoice + " as completed? Stock was already deducted when the sale was recorded.";
+        : "Confirm payment was received for " + txn.invoice + "? Stock was already deducted when the sale was recorded.";
 
     UI.confirm({
-      title: status === "Refunded" ? "Refund this sale?" : "Complete this sale?",
+      title: status === "Refunded" ? "Refund this sale?" : "Mark as paid?",
       message: message,
-      confirmLabel: status === "Refunded" ? "Mark refunded" : "Mark completed",
+      confirmLabel: status === "Refunded" ? "Mark refunded" : "Mark paid",
       variant: status === "Refunded" ? "danger" : "brand",
       icon: status === "Refunded" ? "bi-arrow-counterclockwise" : "bi-check2-circle",
     }).then(function (confirmed) {
       if (!confirmed) return;
-      Store.setTransactionStatus(txn.id, status);
+      var result = Store.setTransactionStatus(txn.id, status);
+      if (!result.ok) {
+        UI.toast(result.message, { type: "danger", title: "Status not updated" });
+        return;
+      }
       renderAll();
       openDetail(txn.id);
-      UI.toast(txn.invoice + " is now " + status.toLowerCase() + ".", {
+      UI.toast(txn.invoice + (status === "Refunded" ? " was refunded." : " is now paid."), {
         type: status === "Refunded" ? "warning" : "success",
         title: "Status updated",
       });

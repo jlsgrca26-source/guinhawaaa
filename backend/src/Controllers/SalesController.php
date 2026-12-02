@@ -45,6 +45,13 @@ final class SalesController
             throw new HttpException('Please choose a valid payment method.', 422, 'VALIDATION');
         }
 
+        $paymentStatus = (string) ($body['status'] ?? 'Completed');
+        if (!in_array($paymentStatus, ['Completed', 'Pending'], true)) {
+            throw new HttpException('Choose Paid or Pending as the payment status.', 422, 'VALIDATION');
+        }
+        $saleStatus = $paymentStatus === 'Pending' ? 'pending' : 'completed';
+        $legacyStatus = $paymentStatus === 'Pending' ? 'Pending' : 'Paid';
+
         $customer = Validator::optionalText($body['customer'] ?? '', 'Customer', 160) ?: 'Walk-in Customer';
         $customerId = Validator::optionalText($body['customer_id'] ?? '', 'Customer ID', 20);
         $orderType = (string) ($body['order_type'] ?? 'Walk-in');
@@ -56,7 +63,7 @@ final class SalesController
         $today = date('Y-m-d');
 
         $openedSacks = [];
-        $saleId = Database::transaction(function () use ($lines, $paymentMethod, $orderType, $customer, $customerId, $discount, $transactionId, $actor, $today, $amountTendered, &$openedSacks): int {
+        $saleId = Database::transaction(function () use ($lines, $paymentMethod, $paymentStatus, $saleStatus, $legacyStatus, $orderType, $customer, $customerId, $discount, $transactionId, $actor, $today, $amountTendered, &$openedSacks): int {
             $lockedVariants = [];
             $stockPools = [];
             $loadVariant = static function (int $productId, string $variantKey) use (&$lockedVariants, &$stockPools): ?array {
@@ -231,8 +238,8 @@ final class SalesController
             }
             $total = round($subtotal - $discount, 2);
 
-            $tendered = $total;
-            if ($paymentMethod === 'Cash') {
+            $tendered = $paymentStatus === 'Pending' ? 0.0 : $total;
+            if ($paymentStatus !== 'Pending' && $paymentMethod === 'Cash') {
                 $tendered = ($total <= 0.0 && ($amountTendered === null || $amountTendered === ''))
                     ? 0.0
                     : Validator::number($amountTendered, 'Cash amount received', 0);
@@ -250,12 +257,13 @@ final class SalesController
                      customer, customer_id, subtotal, discount, total, payment_method,
                      amount_tendered, change_due, cashier, user_id, staff_code,
                      transaction_id, order_date)
-                 VALUES (?, ?, ?, "sales", ?, "Paid", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE())',
+                 VALUES (?, ?, ?, "sales", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE())',
                 [
                     $receiptNo,
                     $orderType === 'Online' ? 'online' : 'pos',
-                    'completed',
+                    $saleStatus,
                     $orderType,
+                    $legacyStatus,
                     $customer,
                     $customerId !== '' ? $customerId : null,
                     $subtotal,
@@ -263,7 +271,7 @@ final class SalesController
                     $total,
                     $paymentMethod,
                     $tendered,
-                    round($tendered - $total, 2),
+                    $paymentStatus === 'Pending' ? 0.0 : round($tendered - $total, 2),
                     $actor['name'],
                     (int) $actor['id'],
                     $actor['code'],
@@ -309,6 +317,9 @@ final class SalesController
                 );
 
                 $remarks = "{$customer} · {$orderType} · {$paymentMethod} sale";
+                if ($paymentStatus === 'Pending') {
+                    $remarks .= ' (payment pending)';
+                }
                 if ($line['deduct_variant'] !== $line['variant']) {
                     $remarks .= " ({$line['quantity']} {$line['unit']} deducted as "
                         . self::trimNumber($line['deduct_quantity']) . " {$line['deduct_unit']})";
@@ -340,7 +351,7 @@ final class SalesController
             }
 
             Auth::businessAudit(
-                'Sale Completed',
+                $paymentStatus === 'Pending' ? 'Sale Pending Payment' : 'Sale Completed',
                 "{$receiptNo}: ₱" . number_format($total, 2) . " via {$paymentMethod}",
                 $actor,
             );
@@ -591,10 +602,17 @@ final class SalesController
                 }
             }
 
-            Database::execute(
-                'UPDATE ' . Schema::t('orders') . ' SET status = ? WHERE id = ?',
-                [$nextStatus, $id],
-            );
+            if ($prevStatus === 'pending' && $nextStatus === 'completed') {
+                Database::execute(
+                    'UPDATE ' . Schema::t('orders') . ' SET status = ?, amount_tendered = total, change_due = 0 WHERE id = ?',
+                    [$nextStatus, $id],
+                );
+            } else {
+                Database::execute(
+                    'UPDATE ' . Schema::t('orders') . ' SET status = ? WHERE id = ?',
+                    [$nextStatus, $id],
+                );
+            }
             Auth::businessAudit('Sale Status Updated', "{$sale['order_no']} marked {$status}", $actor);
         });
 
