@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=dashboard-category-select-20261202-1')) ?>">
 </head>
 <body data-page="dashboard">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -171,10 +171,14 @@
             <div class="panel__header">
               <div>
                 <h2 class="panel__title"><i class="bi bi-trophy" aria-hidden="true"></i> Top selling products</h2>
-                <p class="panel__sub">By quantity sold &middot; last 30 days</p>
+                <p class="panel__sub">Choose a category to see its top 5 sellers &middot; last 30 days</p>
               </div>
             </div>
             <div class="panel__body">
+              <div class="mb-3">
+                <label class="form-label mb-1" for="topProductsCategory">Category</label>
+                <select class="form-select form-select-sm" id="topProductsCategory" aria-label="Choose a product category"></select>
+              </div>
               <div class="rank-list" id="topProductsList"></div>
             </div>
             <div class="panel__footer">
@@ -222,6 +226,6 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/dashboard.js?v=dashboard-fix-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/dashboard.js?v=dashboard-category-select-20261202-1')) ?>" defer></script>
 </body>
 </html>

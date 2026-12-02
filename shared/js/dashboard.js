@@ -505,17 +505,60 @@
   function renderTopProducts() {
     var host = $("topProductsList");
     if (!host) return;
-    var products = Store.topProducts(30, 5);
+    var picker = $("topProductsCategory");
+    var itemCount = Store.data.transactions.reduce(function (count, txn) {
+      return count + (txn.items || []).length;
+    }, 0);
+    var products = Store.topProducts(30, itemCount);
+    var byCategory = Object.create(null);
+    var categorySet = Object.create(null);
 
-    if (!products.length) {
+    (Store.data.products || []).forEach(function (product) {
+      categorySet[product.category || "Uncategorized"] = true;
+    });
+    products.forEach(function (row) {
+      var product = Store.findProduct(row.id);
+      var category = product && product.category ? product.category : "Uncategorized";
+      categorySet[category] = true;
+      if (!byCategory[category]) byCategory[category] = [];
+      byCategory[category].push({ row: row, product: product });
+    });
+
+    var categories = Object.keys(categorySet)
+      .sort(function (a, b) { return a.localeCompare(b); });
+
+    if (picker) {
+      var selectedCategory = picker.value;
+      var defaultCategory = categories.filter(function (category) {
+        return byCategory[category] && byCategory[category].length;
+      })[0] || categories[0] || "";
+      picker.innerHTML = categories.length
+        ? categories.map(function (category) {
+            return '<option value="' + UI.escape(category) + '">' + UI.escape(category) + "</option>";
+          }).join("")
+        : '<option value="">No categories available</option>';
+      picker.disabled = !categories.length;
+      picker.value = categories.indexOf(selectedCategory) !== -1 ? selectedCategory : defaultCategory;
+    }
+
+    if (!categories.length) {
       host.innerHTML =
         '<div class="empty-state"><div class="empty-state__icon"><i class="bi bi-trophy"></i></div><h6>No sales yet</h6><p>Top sellers will appear after sales are recorded.</p></div>';
       return;
     }
 
-    host.innerHTML = products
-      .map(function (row, index) {
-        var product = Store.findProduct(row.productId);
+    var activeCategory = picker ? picker.value : categories[0];
+    var bestSellers = (byCategory[activeCategory] || []).slice(0, 5);
+    if (!bestSellers.length) {
+      host.innerHTML =
+        '<div class="text-app-muted" style="font-size:.8rem">No sales recorded in this category during the last 30 days.</div>';
+      return;
+    }
+
+    host.innerHTML = bestSellers
+      .map(function (entry, index) {
+        var row = entry.row;
+        var product = entry.product;
         return (
           '<div class="rank-item">' +
           '<span class="rank-number">' +
@@ -531,7 +574,7 @@
           '<span class="rank-meta">' +
           Store.number(row.qty) +
           " " +
-          UI.escape(product ? product.unit : "units") +
+          UI.escape(product ? product.unit : row.unit || "units") +
           " sold</span>" +
           "</span>" +
           '<span class="rank-value">' +
@@ -660,6 +703,9 @@
     syncSalesControls();
     renderCharts();
     renderTopProducts();
+    if ($("topProductsCategory")) {
+      $("topProductsCategory").addEventListener("change", renderTopProducts);
+    }
     renderRecentTransactions();
 
     window.setInterval(renderClock, 1000);
