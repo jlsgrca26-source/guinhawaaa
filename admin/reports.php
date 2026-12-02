@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=profitability-select-20261202-1')) ?>">
 </head>
 <body data-page="reports">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -138,6 +138,9 @@
               <div class="panel__body">
                 <div class="chart-wrap" id="overviewProfitChart"></div>
                 <div class="chart-legend mt-2" id="overviewProfitLegend"></div>
+                <div class="chart-segment-detail mt-2" id="overviewProfitDetail" role="status" aria-live="polite">
+                  Select a legend item to see its share of net sales.
+                </div>
               </div>
             </section>
           </div>
@@ -788,6 +791,6 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=sales-insights-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=profitability-select-20261202-1')) ?>" defer></script>
 </body>
 </html>

@@ -566,11 +566,82 @@
       centerLabel: "Net Sales",
       centerValue: money(s.net_sales),
     });
-    $("overviewProfitLegend").innerHTML = Charts.legendHTML(
-      profitSegs.map(function (seg) {
-        var pct = s.net_sales > 0 ? ((seg.value / s.net_sales) * 100).toFixed(1) + "%" : "0%";
-        return { label: seg.label, color: seg.color, value: seg.value, display: seg.display + " (" + pct + ")" };
-      })
+    var profitLegend = $("overviewProfitLegend");
+    var profitDetail = $("overviewProfitDetail");
+    profitLegend.innerHTML = profitSegs.map(function (seg, index) {
+      var pct = s.net_sales > 0 ? ((seg.value / s.net_sales) * 100).toFixed(1) + "%" : "0%";
+      return (
+        '<button type="button" class="chart-legend-row chart-legend-row--interactive" data-profit-segment="' +
+        index +
+        '" aria-pressed="false" aria-controls="overviewProfitDetail" aria-label="Show details for ' +
+        UI.escape(seg.label) +
+        '">' +
+        '<span class="swatch" style="background:' +
+        seg.color +
+        '" aria-hidden="true"></span>' +
+        '<span class="name">' +
+        UI.escape(seg.label) +
+        "</span>" +
+        '<span class="value">' +
+        UI.escape(seg.display + " (" + pct + ")") +
+        "</span></button>"
+      );
+    }).join("");
+
+    if (profitDetail) {
+      profitDetail.textContent = profitSegs.length
+        ? "Select a legend item to see its share of net sales."
+        : "No profitability data is available for this period.";
+    }
+
+    Array.prototype.forEach.call(
+      profitLegend.querySelectorAll("[data-profit-segment]"),
+      function (button) {
+        button.addEventListener("click", function () {
+          var index = Number(button.getAttribute("data-profit-segment"));
+          if (index < 0 || index >= profitSegs.length) return;
+
+          var wasSelected = button.getAttribute("aria-pressed") === "true";
+          var selectedIndex = wasSelected ? -1 : index;
+          Array.prototype.forEach.call(
+            profitLegend.querySelectorAll("[data-profit-segment]"),
+            function (item, itemIndex) {
+              var selected = itemIndex === selectedIndex;
+              item.setAttribute("aria-pressed", String(selected));
+            }
+          );
+          Array.prototype.forEach.call(
+            $("overviewProfitChart").querySelectorAll(".donut-seg"),
+            function (segment, segmentIndex) {
+              segment.classList.toggle("is-selected", segmentIndex === selectedIndex);
+              segment.classList.toggle("is-dimmed", selectedIndex >= 0 && segmentIndex !== selectedIndex);
+            }
+          );
+
+          var centerLabel = $("overviewProfitChart").querySelector(".donut-center__label");
+          var centerValue = $("overviewProfitChart").querySelector(".donut-center__value");
+          if (selectedIndex < 0) {
+            centerLabel.textContent = "Net Sales";
+            centerValue.textContent = money(s.net_sales);
+            if (profitDetail) profitDetail.textContent = "Select a legend item to see its share of net sales.";
+            return;
+          }
+
+          var selectedSegment = profitSegs[selectedIndex];
+          var share = s.net_sales > 0 ? ((selectedSegment.value / s.net_sales) * 100).toFixed(1) : "0.0";
+          centerLabel.textContent = selectedSegment.label;
+          centerValue.textContent = money(selectedSegment.value);
+          if (profitDetail) {
+            profitDetail.textContent =
+              selectedSegment.label +
+              ": " +
+              money(selectedSegment.value) +
+              " (" +
+              share +
+              "% of net sales).";
+          }
+        });
+      }
     );
 
     // Concise dynamic insights

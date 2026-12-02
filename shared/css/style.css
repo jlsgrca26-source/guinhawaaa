@@ -3047,7 +3047,9 @@ body[data-page="dashboard"] #recentTransactionsPanel .cell-sub {
   animation: donut-breathe 3.8s ease-in-out infinite;
   transition:
     stroke-dasharray 0.9s cubic-bezier(0.22, 0.61, 0.36, 1),
-    filter 0.25s ease;
+    filter 0.25s ease,
+    opacity 0.2s ease,
+    stroke-width 0.2s ease;
 }
 
 .donut-seg:hover {
@@ -3144,6 +3146,51 @@ body[data-page="dashboard"] #recentTransactionsPanel .cell-sub {
   margin-left: auto;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
+.chart-legend-row--interactive {
+  width: 100%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gq-text);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.chart-legend-row--interactive:hover,
+.chart-legend-row--interactive:focus-visible,
+.chart-legend-row--interactive[aria-pressed="true"] {
+  background: var(--gq-soft);
+}
+
+.chart-legend-row--interactive:focus-visible {
+  outline: 2px solid var(--gq-line);
+  outline-offset: 2px;
+}
+
+.chart-segment-detail {
+  min-height: 2.5rem;
+  padding: 8px 10px;
+  border: 1px solid var(--gq-line);
+  border-radius: 8px;
+  color: var(--gq-text);
+  font-size: 0.8rem;
+}
+
+.donut-seg.is-selected {
+  stroke-width: 30;
+  filter: drop-shadow(
+    0 0 9px color-mix(in srgb, var(--seg-color, #168b4d) 82%, transparent)
+  );
+  animation: none;
+}
+
+.donut-seg.is-dimmed {
+  opacity: 0.35;
+  animation: none;
 }
 
 /* --------------------------------- Modals -------------------------------- */
