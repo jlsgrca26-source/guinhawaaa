@@ -300,6 +300,7 @@
         currency: "\u20B1",
         lowStockThreshold: 20,
         receiptFooter: "",
+        gcashQr: "",
         theme: "light",
         notifications: { lowStock: true, dailySales: true, newOrders: true },
       },
@@ -509,6 +510,7 @@
       // imports and corrected sales must appear on the day they happened.
       date: toISO(sale.date, true) || toISO(sale.created_at, true),
       customer: sale.customer || "Walk-in Customer",
+      customerPhone: sale.customer_phone || "",
       orderType: sale.order_type || "Walk-in",
       cashierId: "",
       cashier: sale.cashier || "",
@@ -599,6 +601,7 @@
       currency: settings.currency === "USD" ? "$" : "\u20B1",
       lowStockThreshold: Number(settings.low_stock_threshold) || 20,
       receiptFooter: settings.receipt_footer || settings.description || "",
+      gcashQr: settings.gcash_qr || "",
       theme: readTheme(),
       notifications: {
         lowStock: settings.inventory_alerts !== false,
@@ -1486,6 +1489,7 @@
       payment_method: payload.payment === "GCash" ? "GCash" : "Cash",
       status: payload.status === undefined ? "Completed" : payload.status,
       customer: payload.customer || "Walk-in Customer",
+      customer_phone: payload.customerPhone || "",
       // New sales never submit an order type. The API defaults to Walk-in so
       // historic transactions and receipts keep their recorded value.
       discount: Number(payload.discount) || 0,
@@ -1819,14 +1823,18 @@
   }
 
   function saveSettings(values) {
-    var body = {
-      store_name: values.businessName,
-      owner: values.owner || "",
-      email: values.email || "",
-      phone: values.phone || "",
-      address: values.address || "",
-      receipt_footer: values.receiptFooter || "",
-    };
+    var body = {};
+    if (Object.prototype.hasOwnProperty.call(values, "businessName")) body.store_name = values.businessName;
+    if (Object.prototype.hasOwnProperty.call(values, "owner")) body.owner = values.owner || "";
+    if (Object.prototype.hasOwnProperty.call(values, "email")) body.email = values.email || "";
+    if (Object.prototype.hasOwnProperty.call(values, "phone")) body.phone = values.phone || "";
+    if (Object.prototype.hasOwnProperty.call(values, "address")) body.address = values.address || "";
+    if (Object.prototype.hasOwnProperty.call(values, "receiptFooter")) {
+      body.receipt_footer = values.receiptFooter || "";
+    }
+    if (Object.prototype.hasOwnProperty.call(values, "gcashQr")) {
+      body.gcash_qr = values.gcashQr || "";
+    }
     var result = api("PUT", "/settings", body);
     if (!result.ok) {
       handleUnauthorized(result);

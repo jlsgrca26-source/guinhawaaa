@@ -69,9 +69,9 @@ declare(strict_types=1);
               <span class="settings-nav__icon" aria-hidden="true"><i class="bi bi-shop"></i></span>
               <span class="settings-nav__text">
                 <span class="settings-nav__title">Store &amp; Email Setup</span>
-                <span class="settings-nav__sub">Store profile &amp; Gmail</span>
+                <span class="settings-nav__sub"><?= !empty($showGcashQrSettings) ? 'Business profile, GCash &amp; Gmail' : 'Business profile &amp; Gmail' ?></span>
               </span>
-              <span class="settings-nav__count" data-count-for="store">2</span>
+              <span class="settings-nav__count" data-count-for="store"><?= !empty($showGcashQrSettings) ? '3' : '2' ?></span>
             </button>
 
             <button class="settings-nav__item d-none" type="button" role="tab" aria-selected="false" data-category="security" data-admin-only="true">
@@ -284,7 +284,41 @@ declare(strict_types=1);
                 <button class="btn btn-brand" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save profile</button>
               </div>
             </form>
+
           </section>
+
+          <?php if (!empty($showGcashQrSettings)): ?>
+          <section class="settings-card mb-4" id="gcashQrSettings">
+            <header class="settings-card__head">
+              <span class="settings-card__icon" aria-hidden="true"><i class="bi bi-qr-code"></i></span>
+              <div class="settings-card__headtext">
+                <h2 class="settings-card__title">GCash QR for checkout</h2>
+                <p class="settings-card__sub">Counter Staff will see this QR when GCash is selected. Verify the full amount manually before marking a sale paid.</p>
+              </div>
+              <span class="settings-card__badge">Store-wide</span>
+            </header>
+
+            <div class="settings-gcash-qr">
+              <div class="settings-gcash-qr__preview mb-3">
+                <img class="settings-gcash-qr__image d-none" id="settingsGcashQrPreview" alt="Configured GCash payment QR code">
+                <div class="settings-gcash-qr__empty" id="settingsGcashQrEmpty" role="status">No GCash QR uploaded yet.</div>
+              </div>
+              <div class="row g-2 align-items-end">
+                <div class="col-md-8">
+                  <label class="form-label" for="settingsGcashQrFile">Upload QR image</label>
+                  <input class="form-control" id="settingsGcashQrFile" type="file" accept="image/png,image/jpeg,image/webp">
+                  <div class="form-text" id="settingsGcashQrStatus" role="status">PNG, JPG, or WebP. Maximum file size: 1.4 MB.</div>
+                </div>
+                <div class="col-md-4 d-flex gap-2">
+                  <button class="btn btn-brand flex-grow-1" type="button" id="saveGcashQr" disabled>
+                    <i class="bi bi-check2" aria-hidden="true"></i> Save QR
+                  </button>
+                  <button class="btn btn-outline-app" type="button" id="clearGcashQr" disabled>Clear</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <?php endif; ?>
 
           <!-- Appearance -->
           <?php require __DIR__ . '/appearance-settings.php'; ?>

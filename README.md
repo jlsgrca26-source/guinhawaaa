@@ -47,6 +47,7 @@ This copy runs **in parallel** with the existing app at `/guinhawa`. The origina
    C:\xampp2\php\php.exe backend\scripts\migrate_staff_accounts.php
    C:\xampp2\php\php.exe backend\scripts\migrate_database_cleanup.php
    C:\xampp2\php\php.exe backend\scripts\migrate_system_improvements.php
+   C:\xampp2\php\php.exe backend\scripts\migrate_order_customer_phone.php
    ```
 
    `migrate_database_cleanup.php` is the additive Phase 1 cleanup: it revives no data and removes no tables or rows. It revokes sessions for accounts that no longer exist, adds a unique index on `admin.email`, and adds date indexes used by the report screens. Always take a full backup before running it.
@@ -186,7 +187,8 @@ Navigation items are hidden for roles that cannot access them, and `shared/guard
 
 ### Cashier / POS
 - Searchable product grid with categories, images, prices, and live stock.
-- Cart with quantity controls, discount, payment method, cash received, and change.
+- Cart with quantity controls, optional customer name and phone for receipts, discount, payment method, cash received, and change.
+- GCash sales always start as Pending and cannot be marked Paid at checkout; staff must verify the full amount before updating the sale in Transactions. Void short or declined payments to restore stock. A static QR cannot send payment success or failure back to the POS.
 - Feeds are sold by kilogram; the weight modal takes a decimal weight and the exact weight is deducted.
 - Checkout writes the sale transactionally, deducts stock, appends the inventory ledger, and opens a printable receipt.
 

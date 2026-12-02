@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS orders (
   legacy_order_type VARCHAR(20) NULL,
   legacy_status VARCHAR(30) NULL,
   customer VARCHAR(160) NOT NULL DEFAULT 'Walk-in Customer',
+  customer_phone VARCHAR(40) NULL,
   customer_id VARCHAR(20) NULL,
   customer_ref INT UNSIGNED NULL,
   subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,

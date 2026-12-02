@@ -448,7 +448,10 @@
       receiptRow("Transaction no.", UI.escape(txn.invoice)) +
       receiptRow("Date &amp; time", UI.escape(Store.formatDateTime(txn.date))) +
       receiptRow("Cashier", UI.escape(txn.cashier || "-")) +
-      receiptRow("Customer", UI.escape(txn.customer || "Walk-in Customer")) +
+      receiptRow("Customer name", UI.escape(txn.customer || "Walk-in Customer")) +
+      (txn.customerPhone
+        ? receiptRow("Phone", UI.escape(txn.customerPhone))
+        : "") +
       receiptRow("Order type", UI.escape(txn.orderType || "Walk-in")) +
       '<div class="receipt__divider"></div>' +
       '<div class="receipt__head"><span>ITEM / QTY &times; PRICE</span><span>AMOUNT</span></div>' +

@@ -49,10 +49,14 @@ final class SalesController
         if (!in_array($paymentStatus, ['Completed', 'Pending'], true)) {
             throw new HttpException('Choose Paid or Pending as the payment status.', 422, 'VALIDATION');
         }
+        if ($paymentMethod === 'GCash') {
+            $paymentStatus = 'Pending';
+        }
         $saleStatus = $paymentStatus === 'Pending' ? 'pending' : 'completed';
         $legacyStatus = $paymentStatus === 'Pending' ? 'Pending' : 'Paid';
 
         $customer = Validator::optionalText($body['customer'] ?? '', 'Customer', 160) ?: 'Walk-in Customer';
+        $customerPhone = Validator::contact($body['customer_phone'] ?? '');
         $customerId = Validator::optionalText($body['customer_id'] ?? '', 'Customer ID', 20);
         $orderType = (string) ($body['order_type'] ?? 'Walk-in');
         if (!in_array($orderType, Validator::ORDER_TYPES, true)) {
@@ -63,7 +67,7 @@ final class SalesController
         $today = date('Y-m-d');
 
         $openedSacks = [];
-        $saleId = Database::transaction(function () use ($lines, $paymentMethod, $paymentStatus, $saleStatus, $legacyStatus, $orderType, $customer, $customerId, $discount, $transactionId, $actor, $today, $amountTendered, &$openedSacks): int {
+        $saleId = Database::transaction(function () use ($lines, $paymentMethod, $paymentStatus, $saleStatus, $legacyStatus, $orderType, $customer, $customerPhone, $customerId, $discount, $transactionId, $actor, $today, $amountTendered, &$openedSacks): int {
             $lockedVariants = [];
             $stockPools = [];
             $loadVariant = static function (int $productId, string $variantKey) use (&$lockedVariants, &$stockPools): ?array {
@@ -254,10 +258,10 @@ final class SalesController
             Database::execute(
                 'INSERT INTO ' . Schema::t('orders') . '
                     (order_no, order_type, status, source, legacy_order_type, legacy_status,
-                     customer, customer_id, subtotal, discount, total, payment_method,
+                     customer, customer_phone, customer_id, subtotal, discount, total, payment_method,
                      amount_tendered, change_due, cashier, user_id, staff_code,
                      transaction_id, order_date)
-                 VALUES (?, ?, ?, "sales", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE())',
+                 VALUES (?, ?, ?, "sales", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE())',
                 [
                     $receiptNo,
                     $orderType === 'Online' ? 'online' : 'pos',
@@ -265,6 +269,7 @@ final class SalesController
                     $orderType,
                     $legacyStatus,
                     $customer,
+                    $customerPhone,
                     $customerId !== '' ? $customerId : null,
                     $subtotal,
                     $discount,

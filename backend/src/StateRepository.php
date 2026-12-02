@@ -195,7 +195,7 @@ final class StateRepository
     private static function sales(): array
     {
         $rows = Database::fetchAll(
-            'SELECT id, order_no AS receipt_no, customer, customer_id,
+            'SELECT id, order_no AS receipt_no, customer, customer_phone, customer_id,
                     COALESCE(legacy_order_type, "Walk-in") AS order_type,
                     subtotal, discount, total, payment_method, amount_tendered, change_due,
                     CASE status
@@ -240,6 +240,7 @@ final class StateRepository
             'id' => (int) $row['id'],
             'receipt_no' => $row['receipt_no'],
             'customer' => $row['customer'],
+            'customer_phone' => $row['customer_phone'] ?? '',
             'customer_id' => $row['customer_id'] ?? '',
             'order_type' => $row['order_type'] ?? 'Walk-in',
             'subtotal' => (float) $row['subtotal'],
@@ -261,7 +262,7 @@ final class StateRepository
     private static function orders(): array
     {
         $rows = Database::fetchAll(
-            'SELECT o.id, o.order_no, o.customer, o.customer_id,
+            'SELECT o.id, o.order_no, o.customer, o.customer_phone, o.customer_id,
                     i.product_id, i.product_name AS product, i.variant_key,
                     i.quantity, i.unit, i.price AS unit_price, i.total,
                     o.status, o.message, o.order_date, o.created_at
@@ -274,6 +275,7 @@ final class StateRepository
             'id' => (int) $row['id'],
             'order_no' => $row['order_no'] ?? '',
             'customer' => $row['customer'],
+            'customer_phone' => $row['customer_phone'] ?? '',
             'customer_id' => $row['customer_id'] ?? '',
             'product_id' => $row['product_id'] !== null ? (int) $row['product_id'] : null,
             'product' => $row['product'] ?? '',

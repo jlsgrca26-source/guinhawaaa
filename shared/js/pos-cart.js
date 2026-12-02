@@ -42,7 +42,8 @@
   function defaultState() {
     return {
       items: [],
-      customer: "Walk-in Customer",
+      customer: "",
+      customerPhone: "",
       discount: 0,
       payment: "Cash",
       paymentStatus: "Completed",
@@ -66,8 +67,15 @@
             return { productId: line.productId, qty: Number(line.qty) };
           });
       }
-      if (typeof parsed.customer === "string" && parsed.customer.trim() !== "") {
+      if (
+        typeof parsed.customer === "string" &&
+        parsed.customer.trim() !== "" &&
+        parsed.customer.trim().toLowerCase() !== "walk-in customer"
+      ) {
         base.customer = parsed.customer;
+      }
+      if (typeof parsed.customerPhone === "string") {
+        base.customerPhone = parsed.customerPhone;
       }
       if (isFinite(Number(parsed.discount)) && Number(parsed.discount) >= 0) {
         base.discount = round(parsed.discount);
@@ -80,6 +88,9 @@
       }
       if (parsed.cashReceived !== undefined && parsed.cashReceived !== null) {
         base.cashReceived = String(parsed.cashReceived);
+      }
+      if (base.payment === "GCash") {
+        base.paymentStatus = "Pending";
       }
     } catch (error) {
       return defaultState();
@@ -278,16 +289,38 @@
       var changeBox = $(cfg.changeId);
       var changeValue = $(cfg.changeValueId);
       var gcashNote = $(cfg.gcashNoteId);
+      var gcashQrPanel = $(cfg.gcashQrPanelId);
+      var gcashQrShow = $(cfg.gcashQrShowId);
+      var gcashQrInstructions = $(cfg.gcashQrInstructionsId);
+      var gcashQrEmpty = $(cfg.gcashQrEmptyId);
       if (!changeBox || !changeValue) return;
 
       var isCash = paymentMethod() === "Cash";
+      var statusSelect = $(cfg.statusId);
+      if (!isCash && state.paymentStatus !== "Pending") {
+        state.paymentStatus = "Pending";
+        persist();
+      }
+      if (statusSelect) {
+        statusSelect.disabled = !isCash;
+        if (!isCash) statusSelect.value = "Pending";
+      }
       var pending = paymentStatus() === "Pending";
+      var gcashQr = (Store.data.settings && Store.data.settings.gcashQr) || "";
       if (cashRow) cashRow.classList.toggle("d-none", !isCash || pending);
-      if (gcashNote) gcashNote.classList.toggle("d-none", isCash || pending);
+      if (gcashNote) gcashNote.classList.toggle("d-none", isCash || Boolean(gcashQr));
+      if (gcashQrPanel) gcashQrPanel.classList.toggle("d-none", isCash);
+      if (gcashQrShow) gcashQrShow.classList.toggle("d-none", isCash || !gcashQr);
+      if (gcashQrInstructions) gcashQrInstructions.classList.toggle("d-none", isCash || !gcashQr);
+      if (gcashQrEmpty) gcashQrEmpty.classList.toggle("d-none", isCash || Boolean(gcashQr));
       if ($(cfg.statusHelpId)) {
         $(cfg.statusHelpId).textContent = pending
-          ? "Stock is deducted now. Mark the sale paid after collecting payment."
-          : "Choose Pending only if payment has not been received.";
+          ? isCash
+            ? "Stock is deducted now. Mark the sale paid after collecting cash."
+            : "Stock is deducted now. Verify the full amount before marking Paid; void the sale if short or declined."
+          : isCash
+            ? "Choose Pending only if payment has not been received."
+            : "Mark Paid only after confirming the payment arrived in your GCash account.";
       }
       if ($(cfg.checkoutLabelId)) {
         $(cfg.checkoutLabelId).innerHTML = pending
@@ -426,7 +459,8 @@
     }
 
     function syncInputsFromState() {
-      if ($(cfg.customerId)) $(cfg.customerId).value = state.customer || "Walk-in Customer";
+      if ($(cfg.customerId)) $(cfg.customerId).value = state.customer || "";
+      if ($(cfg.customerPhoneId)) $(cfg.customerPhoneId).value = state.customerPhone || "";
       if ($(cfg.discountId)) $(cfg.discountId).value = String(state.discount || 0);
       if ($(cfg.paymentId)) $(cfg.paymentId).value = state.payment || "Cash";
       if ($(cfg.statusId)) $(cfg.statusId).value = state.paymentStatus || "Completed";
@@ -637,7 +671,10 @@
         receiptRow("Transaction no.", UI.escape(txn.invoice)) +
         receiptRow("Date &amp; time", UI.escape(Store.formatDateTime(txn.date))) +
         receiptRow("Cashier", UI.escape(txn.cashier || "-")) +
-        receiptRow("Customer", UI.escape(txn.customer || "Walk-in Customer")) +
+        receiptRow("Customer name", UI.escape(txn.customer || "Walk-in Customer")) +
+        (txn.customerPhone
+          ? receiptRow("Phone", UI.escape(txn.customerPhone))
+          : "") +
         receiptRow("Order type", UI.escape(txn.orderType || "Walk-in")) +
         '<div class="receipt__divider"></div>' +
         '<div class="receipt__head"><span>ITEM / QTY &times; PRICE</span><span>AMOUNT</span></div>' +
@@ -803,6 +840,9 @@
           customer:
             ($(cfg.customerId) ? $(cfg.customerId).value.trim() : "") ||
             "Walk-in Customer",
+          customerPhone: $(cfg.customerPhoneId)
+            ? $(cfg.customerPhoneId).value.trim()
+            : "",
           cashierId: currentUser ? currentUser.id : "",
           payment: method,
           status: status,
@@ -928,6 +968,13 @@
         });
       }
 
+      if ($(cfg.customerPhoneId)) {
+        $(cfg.customerPhoneId).addEventListener("input", function () {
+          state.customerPhone = this.value;
+          persist();
+        });
+      }
+
       if ($(cfg.discountId)) {
         $(cfg.discountId).addEventListener("input", function () {
           state.discount = Math.max(0, Number(this.value) || 0);
@@ -955,13 +1002,49 @@
       }
 
       bindChoiceGroup(cfg.paymentGroupId, cfg.paymentId, function (value) {
+        var paymentChanged = state.payment !== value;
         state.payment = value;
+        if (paymentChanged) {
+          state.paymentStatus = value === "GCash" ? "Pending" : "Completed";
+          if ($(cfg.statusId)) $(cfg.statusId).value = state.paymentStatus;
+        }
         persist();
         renderChange();
       });
 
+      if ($(cfg.gcashQrShowId)) {
+        $(cfg.gcashQrShowId).addEventListener("click", function () {
+          var qr = (Store.data.settings && Store.data.settings.gcashQr) || "";
+          var modalElement = $(cfg.gcashQrModalId);
+          var modalImage = $(cfg.gcashQrModalImageId);
+          if (!qr) {
+            UI.toast("Ask an Admin to upload a GCash QR in Settings.", {
+              type: "warning",
+              title: "GCash QR not configured",
+            });
+            return;
+          }
+          if (!modalElement || !modalImage || !window.bootstrap || !window.bootstrap.Modal) {
+            UI.toast("The GCash QR viewer could not be opened. Please reload the page.", {
+              type: "danger",
+              title: "QR viewer unavailable",
+            });
+            return;
+          }
+          modalImage.src = qr;
+          window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        });
+      }
+
       if ($(cfg.statusId)) {
         $(cfg.statusId).addEventListener("change", function () {
+          if (paymentMethod() === "GCash") {
+            this.value = "Pending";
+            state.paymentStatus = "Pending";
+            persist();
+            renderSummary();
+            return;
+          }
           state.paymentStatus = this.value === "Pending" ? "Pending" : "Completed";
           persist();
           renderSummary();

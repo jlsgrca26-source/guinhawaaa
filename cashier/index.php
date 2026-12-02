@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/css/bootstrap.min.css')) ?>">
   <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap-icons/bootstrap-icons.min.css')) ?>">
-  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=reports-bi-20261201-9')) ?>">
+  <link rel="stylesheet" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/css/style.css?v=pos-customer-layout-20261202-2')) ?>">
 </head>
 <body data-area="cashier" data-page="cashier-dashboard">
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -91,6 +91,18 @@
             </div>
           </div>
 
+          <div class="pos-customer-fields">
+            <div>
+              <label class="form-label" for="posCustomer">Customer name <span class="text-app-muted">(optional)</span></label>
+              <input class="form-control form-control-sm" id="posCustomer" type="text" list="posCustomerOptions" maxlength="160" placeholder="Walk-in customer" autocomplete="name">
+              <datalist id="posCustomerOptions"></datalist>
+            </div>
+            <div>
+              <label class="form-label" for="posCustomerPhone">Phone number <span class="text-app-muted">(optional)</span></label>
+              <input class="form-control form-control-sm" id="posCustomerPhone" type="tel" inputmode="tel" maxlength="40" placeholder="e.g. 09xx xxx xxxx" autocomplete="tel">
+            </div>
+          </div>
+
           <div class="pos-payment">
             <div>
               <label class="form-label" for="posPaymentStatus">Payment status</label>
@@ -142,7 +154,16 @@
 
             <div class="pos-gcash-note d-none" id="posGcashNote">
               <i class="bi bi-shield-check" aria-hidden="true"></i>
-              <span>Confirm the GCash payment in your app before completing the sale.</span>
+              <span>Verify the full amount in your GCash account before marking the sale as paid.</span>
+            </div>
+
+            <div class="pos-gcash-qr d-none" id="posGcashQrPanel" aria-live="polite">
+              <strong class="pos-gcash-qr__title"><i class="bi bi-qr-code" aria-hidden="true"></i> GCash QR ready</strong>
+              <span class="pos-gcash-qr__instructions d-none" id="posGcashQrInstructions">Verify the full amount in GCash before marking the sale as paid.</span>
+              <button class="btn btn-brand btn-sm pos-gcash-qr__show d-none" id="posGcashQrShow" type="button" aria-haspopup="dialog" aria-controls="posGcashQrModal">
+                <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i> Show GCash QR
+              </button>
+              <div class="pos-gcash-qr__empty d-none" id="posGcashQrEmpty">No GCash QR is configured. Ask an Admin to add one in Settings.</div>
             </div>
 
             <button class="btn btn-brand pos-checkout" type="button" id="posCheckout">
@@ -339,6 +360,27 @@
     </div>
   </div>
 
+  <!-- GCash QR modal -->
+  <div class="modal fade" id="posGcashQrModal" tabindex="-1" aria-labelledby="posGcashQrModalTitle" aria-describedby="posGcashQrModalHelp" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content pos-gcash-modal">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title" id="posGcashQrModalTitle">Scan to pay with GCash</h2>
+            <p class="text-app-muted mb-0" id="posGcashQrModalHelp">Verify the full amount before marking Paid. Void the pending sale if payment is short or declined.</p>
+          </div>
+          <button type="button" class="btn-close btn-close-app" data-bs-dismiss="modal" aria-label="Close GCash QR"></button>
+        </div>
+        <div class="modal-body pos-gcash-modal__body">
+          <img class="pos-gcash-modal__image" id="posGcashQrModalImage" alt="Store GCash payment QR code">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-app" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Receipt modal -->
   <div class="modal fade" id="posReceiptModal" tabindex="-1" aria-labelledby="posReceiptTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -367,11 +409,11 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=pending-payments-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=receipt-customer-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=pending-payments-20261202-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=pending-payments-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=receipt-customer-20261202-2')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=receipt-customer-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-analytics.js?v=reports-bi-20261201-9')) ?>" defer></script>
 </body>
 </html>

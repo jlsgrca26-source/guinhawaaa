@@ -10,6 +10,10 @@
   if (!Store || !UI) return;
   var savedMailSender = "";
   var mailPasswordConfigured = false;
+  var GCASH_QR_MAX_BYTES = Math.floor(1.4 * 1024 * 1024);
+  var gcashQrDraft = null;
+  var gcashQrChanged = false;
+  var gcashQrReadPending = false;
 
   var $ = function (id) {
     return document.getElementById(id);
@@ -397,6 +401,114 @@
     $("settingsPhone").value = settings.phone || "";
     $("settingsAddress").value = settings.address || "";
     $("settingsReceiptFooter").value = settings.receiptFooter || "";
+  }
+
+  function renderGcashQr() {
+    var image = $("settingsGcashQrPreview");
+    var empty = $("settingsGcashQrEmpty");
+    var source = gcashQrDraft !== null
+      ? gcashQrDraft
+      : (Store.data.settings.gcashQr || "");
+    if (source) {
+      image.src = source;
+      image.classList.remove("d-none");
+      empty.classList.add("d-none");
+    } else {
+      image.removeAttribute("src");
+      image.classList.add("d-none");
+      empty.classList.remove("d-none");
+    }
+    $("saveGcashQr").disabled = !gcashQrChanged;
+    $("clearGcashQr").disabled = !source || gcashQrReadPending;
+    var status = $("settingsGcashQrStatus");
+    if (status) {
+      status.textContent = gcashQrReadPending
+        ? "Preparing QR preview..."
+        : gcashQrChanged
+          ? "Preview ready. Save to use this QR at checkout."
+          : source
+            ? "This QR is active at Counter Staff checkout."
+            : "PNG, JPG, or WebP. Maximum file size: 1.4 MB.";
+    }
+  }
+
+  function prepareGcashQr(file) {
+    if (!file) return;
+    var imageType = String(file.type || "").toLowerCase();
+    if (imageType === "image/jpg") imageType = "image/jpeg";
+    if (!/^image\/(?:png|jpeg|webp)$/.test(imageType)) {
+      var extension = String(file.name || "").split(".").pop().toLowerCase();
+      imageType = {
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        webp: "image/webp",
+      }[extension] || "";
+    }
+    if (!imageType) {
+      $("settingsGcashQrFile").value = "";
+      UI.toast("Choose a PNG, JPG, or WebP image.", { type: "danger", title: "Unsupported image" });
+      return;
+    }
+    if (file.size > GCASH_QR_MAX_BYTES) {
+      $("settingsGcashQrFile").value = "";
+      UI.toast("The GCash QR image must be 1.4 MB or smaller.", { type: "danger", title: "Image is too large" });
+      return;
+    }
+
+    gcashQrReadPending = true;
+    gcashQrChanged = false;
+    renderGcashQr();
+    var reader = new FileReader();
+    reader.onload = function () {
+      var dataUrl = typeof reader.result === "string"
+        ? reader.result.replace(/^data:[^;,]+/i, "data:" + imageType)
+        : "";
+      if (!/^data:image\/(?:png|jpeg|webp);base64,/i.test(dataUrl)) {
+        $("settingsGcashQrFile").value = "";
+        gcashQrReadPending = false;
+        renderGcashQr();
+        UI.toast("The selected file could not be read as a supported image.", {
+          type: "danger",
+          title: "Image not loaded",
+        });
+        return;
+      }
+      gcashQrDraft = dataUrl;
+      gcashQrReadPending = false;
+      gcashQrChanged = true;
+      renderGcashQr();
+    };
+    reader.onerror = function () {
+      $("settingsGcashQrFile").value = "";
+      gcashQrReadPending = false;
+      renderGcashQr();
+      UI.toast("The selected file could not be read. Please try again.", {
+        type: "danger",
+        title: "Image not loaded",
+      });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function saveGcashQr() {
+    if (!gcashQrChanged) return;
+    var result = Store.saveSettings({ gcashQr: gcashQrDraft || "" });
+    if (!result.ok) {
+      UI.toast(result.message || "Please try again.", { type: "danger", title: "GCash QR not saved" });
+      return;
+    }
+    gcashQrDraft = null;
+    gcashQrChanged = false;
+    gcashQrReadPending = false;
+    $("settingsGcashQrFile").value = "";
+    renderGcashQr();
+    UI.toast(
+      Store.data.settings.gcashQr
+        ? "The saved QR will appear when Counter Staff selects GCash."
+        : "The GCash QR has been removed from checkout.",
+      { title: "GCash QR updated" }
+    );
   }
 
   function saveProfile(event) {
@@ -1204,7 +1316,7 @@
     },
     store: {
       title: "Store & Email Setup",
-      sub: "Configure store receipt details and Gmail SMTP delivery for staff verification codes.",
+      sub: "Configure business details and Gmail delivery for staff codes.",
     },
     security: {
       title: "Security & Audit Logs",
@@ -1256,6 +1368,14 @@
       icon: "bi-shop",
       adminOnly: true,
       keywords: "business store name owner manager receipt footer currency address phone email",
+    },
+    {
+      id: "gcashQrSettings",
+      category: "store",
+      label: "GCash QR",
+      icon: "bi-qr-code",
+      adminOnly: true,
+      keywords: "gcash QR payment checkout scan upload change replace remove",
     },
     {
       id: "mailDelivery",
@@ -1347,7 +1467,7 @@
 
     function accessibleSections() {
       return SETTINGS_SECTIONS.filter(function (entry) {
-        return isAdmin || !entry.adminOnly;
+        return $(entry.id) && (isAdmin || !entry.adminOnly);
       });
     }
 
@@ -1720,6 +1840,18 @@
       });
     } else {
       $("mailDelivery").classList.remove("d-none");
+      if ($("settingsGcashQrFile")) {
+        renderGcashQr();
+        $("settingsGcashQrFile").addEventListener("change", function (event) {
+          prepareGcashQr(event.target.files && event.target.files[0]);
+        });
+        $("saveGcashQr").addEventListener("click", saveGcashQr);
+        $("clearGcashQr").addEventListener("click", function () {
+          gcashQrDraft = "";
+          gcashQrChanged = true;
+          renderGcashQr();
+        });
+      }
       renderMailSettings();
       $("mailSettingsForm").addEventListener("submit", saveMailSettings);
       $("testMailButton").addEventListener("click", sendMailTest);
