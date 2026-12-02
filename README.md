@@ -6,8 +6,8 @@ The pages, styling, and Bootstrap build are the original dashboard design. The d
 
 This copy runs **in parallel** with the existing app at `/guinhawa`. The original folder (`C:\xampp2\htdocs\guinhawa`) is left untouched.
 
-- New app: `http://localhost/guinhawa_system/`
-- Existing app: `http://localhost/guinhawa/`
+- New app: `http://localhost/guinhawaa/`
+- Existing app: `http://localhost/guinhawaaa/`
 - Web root: `C:\xampp2\htdocs\guinhawa_system` (directory junction to this folder)
 - Database: `guinhawa_db` on `127.0.0.1:3306`
 
