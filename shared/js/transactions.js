@@ -437,7 +437,9 @@
       '<div class="receipt">' +
       '<div class="receipt__brand">' +
       '<img src="' + Store.url("assets/images/guinhawa-logo.png") + '" alt="" width="52" height="52">' +
-      "<div><strong>GUINHAWA POULTRY SUPPLY</strong>" +
+      "<div><strong>" +
+      UI.escape(settings.businessName || "Guinhawa Poultry Supply") +
+      "</strong>" +
       "<span>" +
       UI.escape(settings.address || "") +
       "</span><span>" +

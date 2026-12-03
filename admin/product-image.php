@@ -40,6 +40,13 @@ if (function_exists('mb_substr')) {
 } else {
     $name = substr($name !== '' ? $name : 'Product image', 0, 120);
 }
+
+$productsPage = 'admin/products.php';
+if (($user['role'] ?? '') === 'inventory-staff') {
+    $productsPage = 'inventory/products.php';
+} elseif (in_array((string) ($user['role'] ?? ''), ['cashier', 'counter-staff'], true)) {
+    $productsPage = 'cashier/products.php';
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -57,7 +64,7 @@ if (function_exists('mb_substr')) {
 <body class="product-image-viewer-page">
   <main class="product-image-viewer">
     <header class="product-image-viewer__header">
-      <a class="btn btn-outline-app" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('admin/products.php')) ?>">
+      <a class="btn btn-outline-app" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url($productsPage)) ?>">
         <i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Products
       </a>
       <div class="product-image-viewer__heading">

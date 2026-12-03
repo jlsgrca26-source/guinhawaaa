@@ -59,7 +59,11 @@ if (!empty($user['mustChangePassword'])) {
 }
 
 $role = (string) ($user['role'] ?? '');
-if (!in_array($role, $areaRoles[$area], true)) {
+$allowedRoles = $areaRoles[$area];
+if ($area === 'admin' && $page === 'product-image') {
+    $allowedRoles = ['admin', 'inventory-staff', 'cashier', 'counter-staff'];
+}
+if (!in_array($role, $allowedRoles, true)) {
     Web::abort(403, 'Access denied', 'Your account cannot open that page.');
 }
 
