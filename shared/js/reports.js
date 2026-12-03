@@ -26,7 +26,6 @@
     products: { search: "", category: "", sort: "net_desc", page: 1 },
     slowLimit: 10,
     inventory: { search: "", category: "", stock: "", expiry: "", sort: "name_asc", page: 1 },
-    cashiers: { search: "", sort: "net_desc", page: 1 },
     sackOpenMode: "",
     movements: { search: "", type: "", page: 1 },
   };
@@ -369,20 +368,6 @@
     });
   }
 
-  function filteredCashierRows() {
-    var a = cache.analytics || {};
-    var q = state.cashiers.search.trim().toLowerCase();
-    var rows = (a.cashiers || []).filter(function (row) {
-      if (!q) return true;
-      return (row.cashier_name + " " + row.staff_code).toLowerCase().indexOf(q) !== -1;
-    });
-    var sort = state.cashiers.sort;
-    return rows.slice().sort(function (x, y) {
-      if (sort === "tx_desc") return y.transactions - x.transactions;
-      if (sort === "avg_desc") return y.average_sale - x.average_sale;
-      return y.net_sales - x.net_sales;
-    });
-  }
 
   function filteredSackOpenEvents() {
     var a = cache.analytics || {};
@@ -733,7 +718,6 @@
     var topProd = (a.products || [])[0] || null;
     var topCat = (a.categories || [])[0] || null;
     var topPay = (a.payments || [])[0] || null;
-    var topCashier = (a.cashiers || [])[0] || null;
     var mix = a.unit_mix || {};
     var insights = [
       topProd
@@ -748,9 +732,6 @@
       mix.sacks && mix.retail_kg
         ? "Selling mix: Whole sacks contributed <strong>" + money(mix.sacks.net_sales) + "</strong> (" + qtyStr(mix.sacks.quantity) + " sacks, " + mix.sacks.share_pct.toFixed(1) + "%), while retail kg generated <strong>" + money(mix.retail_kg.net_sales) + "</strong> (" + qtyStr(mix.retail_kg.quantity) + " kg, " + mix.retail_kg.share_pct.toFixed(1) + "%)."
         : "Unit mix will populate once sack and retail kg sales are recorded.",
-      topCashier
-        ? "Top cashier by revenue: <strong>" + UI.escape(topCashier.cashier_name) + "</strong> (" + money(topCashier.net_sales) + " across " + num(topCashier.transactions) + " sales)."
-        : "No cashier activity in this period.",
       expiryWatch || restockCount
         ? "Inventory action required: <strong>" + num(restockCount) + " variant(s)</strong> need replenishment and <strong>" + num(expiryWatch) + " product(s)</strong> are expired or expire within 30 days."
         : "All active products are healthy on stock and expiry.",
@@ -1151,30 +1132,6 @@
 
   function renderStaffTab() {
     var a = cache.analytics || {};
-    var cRows = filteredCashierRows();
-    $("cashierMatchCount").textContent = num(cRows.length) + (cRows.length === 1 ? " cashier" : " cashiers");
-    var cPage = paginate(cRows, state.cashiers.page, "cashierPagination", function (pg) {
-      state.cashiers.page = pg;
-      renderStaffTab();
-    });
-    state.cashiers.page = cPage.page;
-
-    $("cashierBody").innerHTML = cPage.rows.length
-      ? cPage.rows.map(function (ch, idx) {
-          var rank = (cPage.page - 1) * PAGE_SIZE + idx + 1;
-          return (
-            '<tr><td><span class="badge-soft">#' + rank + "</span></td>" +
-            "<td><strong>" + UI.escape(ch.cashier_name) + "</strong></td>" +
-            "<td><code>" + UI.escape(ch.staff_code) + "</code></td>" +
-            '<td class="text-end text-tabular">' + num(ch.transactions) + "</td>" +
-            '<td class="text-end text-tabular">' + num(ch.walkin_transactions) + "</td>" +
-            '<td class="text-end text-tabular"><strong>' + money(ch.net_sales) + "</strong></td>" +
-            '<td class="text-end text-tabular">' + money(ch.average_sale) + "</td>" +
-            '<td class="text-end text-tabular">' + ch.share_pct.toFixed(1) + "%</td>" +
-            '<td class="text-end text-tabular">' + (ch.covered_net_sales > 0 ? money(ch.gross_profit) + " (" + marginText(ch.gross_margin_pct) + ")" : "\u2014") + "</td></tr>"
-          );
-        }).join("")
-      : UI.emptyRow(9, "bi-person-badge", "No cashier transactions", "Completed POS sales appear here.");
 
     // Whole-sack vs retail kg mix
     var mix = a.unit_mix || {};
@@ -1370,13 +1327,6 @@
           return [t.invoice, t.date, t.customer, t.cashier, t.order_type, t.status, fixed(t.total)];
         }),
       },
-      cashiers: {
-        name: "12-cashier-performance-" + suffix + ".csv",
-        headers: ["Cashier", "Staff Code", "Transactions", "Walk-in transactions", "Gross Sales", "Discounts", "Net Sales", "Avg Sale", "Share %", "Covered Gross Profit", "Covered Margin %"],
-        rows: filteredCashierRows().map(function (ch) {
-          return [ch.cashier_name, ch.staff_code, ch.transactions, ch.walkin_transactions, fixed(ch.gross_sales), fixed(ch.discounts), fixed(ch.net_sales), fixed(ch.average_sale), ch.share_pct.toFixed(1) + "%", fixed(ch.gross_profit), marginText(ch.gross_margin_pct)];
-        }),
-      },
       unit_mix: {
         name: "14-sack-vs-retail-kg-" + suffix + ".csv",
         headers: ["Selling Mode", "Quantity", "Transactions", "Order Lines", "Net Sales", "Share %"],
@@ -1448,7 +1398,6 @@
     state.daily.page = 1;
     state.cancelled.page = 1;
     state.products.page = 1;
-    state.cashiers.page = 1;
     state.movements.page = 1;
     $("reportStart").value = start;
     $("reportEnd").value = end;
@@ -1561,9 +1510,7 @@
       renderInventoryTab();
     });
 
-    // Staff & sack filters
-    if ($("cashierSearch")) $("cashierSearch").addEventListener("input", UI.debounce(function () { state.cashiers.search = this.value; state.cashiers.page = 1; renderStaffTab(); }, 150));
-    if ($("cashierSort")) $("cashierSort").addEventListener("change", function () { state.cashiers.sort = this.value; state.cashiers.page = 1; renderStaffTab(); });
+    // Sack filters
     if ($("sackOpenModeFilter")) $("sackOpenModeFilter").addEventListener("change", function () { state.sackOpenMode = this.value; renderStaffTab(); });
 
     // Movements tab filters

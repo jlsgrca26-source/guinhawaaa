@@ -177,38 +177,6 @@
         </div>
       </section>
 
-      <section class="panel mt-3 d-none" id="archivedPanel">
-        <div class="panel__header">
-          <div>
-            <h2 class="panel__title">
-              <i class="bi bi-archive" aria-hidden="true"></i> Archived staff
-              <span class="pill-count ms-2" id="archivedCount">0</span>
-            </h2>
-            <p class="panel__sub">
-              Deleted staff are kept as read-only backups. Their details, sales, attendance and
-              audit history stay linked, and an Admin can restore the record at any time.
-            </p>
-          </div>
-        </div>
-        <div class="panel__body panel__body--flush">
-          <div class="table-responsive">
-            <table class="table table-app" id="archivedTable">
-              <thead>
-                <tr>
-                  <th>Staff member</th>
-                  <th>Staff ID</th>
-                  <th>Role</th>
-                  <th>Joined</th>
-                  <th>Deleted on</th>
-                  <th>Deleted by</th>
-                  <th class="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="archivedBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
     </main>
 
     <div id="footerRoot"></div>
@@ -414,6 +382,6 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/accounts.js?v=cleanup-20261122-2')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/accounts.js?v=remove-inline-archive-20261203-1')) ?>" defer></script>
 </body>
 </html>

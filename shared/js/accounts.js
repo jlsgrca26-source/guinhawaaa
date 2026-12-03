@@ -765,138 +765,6 @@
     });
   }
 
-  /* ----------------------------- Archived staff --------------------------- */
-
-  var archivedRows = [];
-
-  function archivedAccount(id) {
-    return archivedRows.filter(function (row) {
-      return Number(row.id) === Number(id);
-    })[0];
-  }
-
-  function renderArchived() {
-    var panel = $("archivedPanel");
-    var tbody = $("archivedBody");
-    if (!panel || !tbody) return;
-
-    var result = Store.archivedStaff();
-    archivedRows = result.archived || [];
-
-    var count = $("archivedCount");
-    if (count) count.textContent = Store.number(archivedRows.length);
-
-    panel.classList.toggle("d-none", archivedRows.length === 0);
-    if (!archivedRows.length) {
-      tbody.innerHTML = "";
-      return;
-    }
-
-    tbody.innerHTML = archivedRows
-      .map(function (account) {
-        var dbId = Number(account.id) || 0;
-        var roleLabel = account.roleLabel || account.role || "Staff";
-        var actions =
-          '<button class="btn btn-icon" type="button" data-view-archived="' + dbId + '" title="View saved record" aria-label="View saved record"><i class="bi bi-eye"></i></button> ' +
-          '<button class="btn btn-icon btn-icon--success" type="button" data-restore="' + dbId + '" title="Restore staff record" aria-label="Restore staff record"><i class="bi bi-arrow-counterclockwise"></i></button>';
-
-        return (
-          '<tr data-id="' + dbId + '">' +
-          "<td>" +
-          '<div class="avatar-cell">' +
-          '<span class="avatar ' + UI.avatarClass(roleLabel) + '">' + UI.escape(UI.initials(account.fullName || account.name)) + "</span>" +
-          "<div>" +
-          '<span class="avatar-cell__name">' + UI.escape(account.fullName || account.name) + "</span>" +
-          '<span class="avatar-cell__meta">' + UI.escape(account.username ? "@" + account.username : "\u2014") + " &middot; " + UI.escape(account.email || "\u2014") + "</span>" +
-          "</div></div></td>" +
-          '<td class="text-tabular">' + UI.escape(account.staffId || account.employeeId) + "</td>" +
-          "<td>" + UI.roleBadge(roleLabel) + "</td>" +
-          '<td class="text-nowrap">' + (account.dateJoined ? UI.escape(Store.formatDate(account.dateJoined)) : '<span class="text-app-muted">\u2014</span>') + "</td>" +
-          '<td class="text-nowrap">' + (account.deletedAt ? UI.escape(Store.formatDateTime(account.deletedAt)) : '<span class="text-app-muted">\u2014</span>') + "</td>" +
-          '<td class="text-nowrap">' + UI.escape(account.deletedBy || "Administrator") + "</td>" +
-          '<td class="text-end text-nowrap">' + actions + "</td>" +
-          "</tr>"
-        );
-      })
-      .join("");
-  }
-
-  function showArchivedRecord(id) {
-    var account = archivedAccount(id);
-    if (!account) return;
-
-    var rows = [
-      ["Staff member", account.fullName || account.name],
-      ["Staff ID", account.staffId || account.employeeId],
-      ["Username", "@" + (account.username || "\u2014")],
-      ["Personal email", account.email || "\u2014"],
-      ["Phone", account.contactNumber || "\u2014"],
-      ["Role", account.roleLabel || account.role || "\u2014"],
-      ["Work schedule", STANDARD_SCHEDULE],
-      ["Date joined", account.dateJoined ? Store.formatDate(account.dateJoined) : "\u2014"],
-      ["Last password change", account.lastPasswordChange ? Store.formatDate(account.lastPasswordChange) : "\u2014"],
-      ["Last active", account.lastLoginAt ? Store.formatDateTime(account.lastLoginAt) : "Never signed in"],
-      ["Deleted on", account.deletedAt ? Store.formatDateTime(account.deletedAt) : "\u2014"],
-      ["Deleted by", account.deletedBy || "Administrator"],
-    ];
-
-    var html =
-      '<div style="display:grid;gap:8px;text-align:left">' +
-      rows
-        .map(function (row) {
-          return (
-            '<div style="display:flex;justify-content:space-between;gap:18px;border-bottom:1px solid rgba(148,163,184,.18);padding-bottom:6px">' +
-            '<span style="opacity:.7">' + htmlEscape(row[0]) + "</span>" +
-            '<strong style="text-align:right">' + htmlEscape(row[1]) + "</strong>" +
-            "</div>"
-          );
-        })
-        .join("") +
-      "</div>" +
-      '<p style="margin:14px 0 0;font-size:.82rem;opacity:.75">This is a read-only backup. ' +
-      "Sales, attendance and audit history still point to this staff member. " +
-      "Use Restore to bring the record back into the team directory.</p>";
-
-    if (hasSwal()) {
-      window.Swal.fire({
-        title: "Saved staff record",
-        html: html,
-        width: 560,
-        confirmButtonText: "Close",
-      });
-      return;
-    }
-    UI.toast("This record is archived and kept as a backup.", { title: "Archived staff" });
-  }
-
-  function restoreArchived(id) {
-    var account = archivedAccount(id);
-    if (!account) return;
-    var name = account.fullName || account.name || "This staff member";
-
-    confirmAction({
-      title: "Restore this staff record?",
-      html:
-        '<p class="mb-2"><strong>' + htmlEscape(name) + "</strong> will return to the team directory with all saved details.</p>" +
-        '<p class="mb-0">The account comes back as <strong>Inactive</strong>. Activate it when the staff member is ready to sign in again.</p>',
-      icon: "question",
-      confirmText: "Restore record",
-      cancelText: "Cancel",
-    }).then(function (confirmed) {
-      if (!confirmed) return;
-
-      var result = Store.restoreAccount(id);
-      if (!result.ok) {
-        notify("error", "Record not restored", result.message);
-        return;
-      }
-
-      renderAll();
-      renderArchived();
-      notify("success", "Record restored", name + " is back in the team directory as inactive.");
-    });
-  }
-
   function deleteStaffAccount(id) {
     var account = Store.findAccount(id);
     if (!account) return;
@@ -924,7 +792,6 @@
       }
 
       renderAll();
-      renderArchived();
       notify("success", "Account deleted", account.name + " was moved to Archived staff as a backup.");
     });
   }
@@ -1076,21 +943,6 @@
       });
     }
 
-    var archivedBody = $("archivedBody");
-    if (archivedBody) {
-      archivedBody.addEventListener("click", function (event) {
-        var viewButton = event.target.closest("[data-view-archived]");
-        if (viewButton) {
-          showArchivedRecord(viewButton.getAttribute("data-view-archived"));
-          return;
-        }
-        var restoreButton = event.target.closest("[data-restore]");
-        if (restoreButton) {
-          restoreArchived(restoreButton.getAttribute("data-restore"));
-        }
-      });
-    }
-
     $("accountModal").addEventListener("hidden.bs.modal", function () {
       editingId = null;
       usernameTouched = false;
@@ -1115,7 +967,6 @@
   function init() {
     renderAll();
     renderActivations();
-    renderArchived();
     bindEvents();
     $("accountSearch").value = state.search;
     if (state.search) renderTable();

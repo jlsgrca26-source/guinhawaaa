@@ -95,7 +95,7 @@
           <i class="bi bi-archive" aria-hidden="true"></i> Inventory &amp; Expiry
         </button>
         <button class="reports-tab" type="button" role="tab" aria-selected="false" data-report-tab="staff">
-          <i class="bi bi-people" aria-hidden="true"></i> Staff &amp; Sack Mix
+          <i class="bi bi-bag" aria-hidden="true"></i> Sack &amp; Sales Mix
         </button>
         <button class="reports-tab" type="button" role="tab" aria-selected="false" data-report-tab="movements">
           <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Stock Movements
@@ -660,50 +660,6 @@
 
       <!-- ===================== 5. STAFF & SACK ANALYSIS ==================== -->
       <div class="reports-pane d-none" id="paneStaff" role="tabpanel">
-        <section class="panel mb-3">
-          <div class="panel__header">
-            <div>
-              <h2 class="panel__title"><i class="bi bi-person-badge" aria-hidden="true"></i> Cashier Performance</h2>
-              <p class="panel__sub">Totals retain historical records; Walk-in shows POS transactions</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-              <span class="badge-soft" id="cashierMatchCount">0 cashiers</span>
-              <button class="btn btn-outline-app btn-sm" type="button" data-export="cashiers">
-                <i class="bi bi-download" aria-hidden="true"></i> CSV
-              </button>
-            </div>
-          </div>
-          <div class="panel__body panel__body--filters">
-            <div class="filter-bar">
-              <div class="search-field">
-                <i class="bi bi-search" aria-hidden="true"></i>
-                <input class="form-control form-control-sm" type="search" id="cashierSearch" placeholder="Search cashier name or staff code..." aria-label="Search cashiers">
-              </div>
-              <select class="form-select form-select-sm" id="cashierSort" aria-label="Sort cashiers" style="width:auto">
-                <option value="net_desc">Highest net sales</option>
-                <option value="tx_desc">Most transactions</option>
-                <option value="avg_desc">Highest avg sale</option>
-              </select>
-            </div>
-          </div>
-          <div class="panel__body panel__body--flush">
-            <div class="table-responsive table-scroll">
-              <table class="table table-app">
-                <thead>
-                  <tr>
-                    <th>Rank</th><th>Cashier</th><th>Staff code</th><th class="text-end">Txns</th>
-                    <th class="text-end">Walk-in</th><th class="text-end">Net sales</th>
-                    <th class="text-end">Avg sale</th><th class="text-end">Share</th>
-                    <th class="text-end">Covered profit</th>
-                  </tr>
-                </thead>
-                <tbody id="cashierBody"></tbody>
-              </table>
-            </div>
-            <div class="report-pagination" id="cashierPagination"></div>
-          </div>
-        </section>
-
         <div class="row g-3 mb-3">
           <div class="col-12 col-xl-5">
             <section class="panel h-100">
@@ -824,6 +780,6 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=seasonal-month-picker-20261202-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=seasonal-cost-estimate-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/reports.js?v=remove-cashier-performance-20261203-1')) ?>" defer></script>
 </body>
 </html>

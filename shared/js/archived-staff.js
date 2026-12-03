@@ -64,7 +64,8 @@
         '<td class="text-end text-nowrap">' +
         '<button class="btn btn-icon" type="button" data-view="' + UI.escape(row.id) + '" title="View record"><i class="bi bi-eye"></i></button> ' +
         '<button class="btn btn-icon btn-icon--success" type="button" data-restore="' + UI.escape(row.id) + '" title="Restore staff"><i class="bi bi-arrow-counterclockwise"></i></button> ' +
-        '<button class="btn btn-icon btn-icon--danger" type="button" data-delete="' + UI.escape(row.id) + '" title="Permanently delete"><i class="bi bi-trash3"></i></button>' +
+        '<button class="btn btn-danger-soft btn-sm" type="button" data-delete="' + UI.escape(row.id) + '" aria-label="Permanently delete ' + UI.escape(row.name) + '">' +
+        '<i class="bi bi-trash3" aria-hidden="true"></i> Permanently delete</button>' +
         "</td></tr>"
       );
     }).join("");
@@ -124,16 +125,11 @@
       message:
         "This irreversibly removes the login identity for " + row.name +
         ". Historical sales and attendance remain, but the record cannot be restored.",
-      confirmLabel: "Continue",
+      confirmLabel: "Permanently delete",
       variant: "danger",
       icon: "bi-exclamation-triangle",
     }).then(function (confirmed) {
       if (!confirmed) return;
-      var typed = window.prompt("Type DELETE to permanently remove this record:");
-      if (typed !== "DELETE") {
-        UI.toast("Deletion cancelled. Nothing was removed.", { type: "info", title: "Cancelled" });
-        return;
-      }
       var result = Store.permanentlyDeleteAccount(row.id);
       if (!result.ok) {
         UI.toast(result.message, { type: "danger", title: "Deletion failed" });
