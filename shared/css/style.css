@@ -3124,6 +3124,18 @@ body[data-page="dashboard"] #recentTransactionsPanel .cell-sub {
   );
 }
 
+.donut-seg.is-interactive {
+  cursor: pointer;
+}
+
+.donut-seg.is-interactive:focus {
+  outline: none;
+  stroke-width: 30;
+  filter: drop-shadow(
+    0 0 9px color-mix(in srgb, var(--seg-color, #168b4d) 82%, transparent)
+  );
+}
+
 @keyframes donut-breathe {
   0%,
   100% {

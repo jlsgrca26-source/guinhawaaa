@@ -385,6 +385,8 @@
         dash +
         '" stroke-dashoffset="' +
         (-offset).toFixed(2) +
+        '" data-segment-index="' +
+        index +
         '" style="--seg-color:' +
         row.color +
         ";transition-delay:" +
@@ -393,7 +395,13 @@
         cx +
         " " +
         cy +
-        ')"><title>' +
+        ')"' +
+        (opts.onSegmentClick
+          ? ' tabindex="0" role="button" aria-label="' +
+            escapeHTML("Select " + row.label + ": " + (row.display || value)) +
+            '"'
+          : "") +
+        '><title>' +
         escapeHTML(row.label + ": " + (row.display || value)) +
         "</title></circle>";
 
@@ -558,6 +566,23 @@
           segmentEls.forEach(function (seg) {
             seg.style.strokeDasharray = seg.getAttribute("data-dash");
           });
+        });
+      });
+    }
+
+    if (typeof opts.onSegmentClick === "function") {
+      segmentEls.forEach(function (seg) {
+        seg.classList.add("is-interactive");
+        var activate = function (event) {
+          var index = Number(seg.getAttribute("data-segment-index")) || 0;
+          opts.onSegmentClick(rows[index], index, event);
+        };
+        seg.addEventListener("click", activate);
+        seg.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            activate(event);
+          }
         });
       });
     }

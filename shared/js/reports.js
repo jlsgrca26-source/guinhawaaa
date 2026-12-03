@@ -957,8 +957,86 @@
         display: money(c.valuation) + " (" + c.share_pct.toFixed(1) + "%)",
       };
     });
-    Charts.donutChart($("invCatValChart"), valSegs, { centerLabel: "Total Value", centerValue: money(inv.total_valuation || 0) });
-    $("invCatValLegend").innerHTML = valSegs.length ? Charts.legendHTML(valSegs) : '<div class="cell-sub">No verified valuation yet.</div>';
+    var categoryFilter = $("invCategoryFilter");
+    var selectCategory = function (category) {
+      var nextCategory = state.inventory.category === category ? "" : category;
+      state.inventory.category = nextCategory;
+      state.inventory.page = 1;
+      if (categoryFilter) categoryFilter.value = nextCategory;
+      renderInventoryTab();
+    };
+
+    Charts.donutChart($("invCatValChart"), valSegs, {
+      centerLabel: "Total Value",
+      centerValue: money(inv.total_valuation || 0),
+      ariaLabel: "Inventory valuation by category",
+      onSegmentClick: function (segment) {
+        selectCategory(segment.label);
+      },
+    });
+
+    var legend = $("invCatValLegend");
+    var detail = $("invCatValDetail");
+    legend.innerHTML = valSegs.length
+      ? valSegs.map(function (seg, index) {
+          var selected = state.inventory.category === seg.label;
+          return (
+            '<button type="button" class="chart-legend-row chart-legend-row--interactive" data-inventory-category="' +
+            index +
+            '" aria-pressed="' + String(selected) + '" aria-controls="invReportBody" aria-label="Filter inventory by ' +
+            UI.escape(seg.label) +
+            '">' +
+            '<span class="swatch" style="background:' + seg.color + '" aria-hidden="true"></span>' +
+            '<span class="name">' + UI.escape(seg.label) + "</span>" +
+            '<span class="value">' + UI.escape(seg.display) + "</span></button>"
+          );
+        }).join("")
+      : '<div class="cell-sub">No verified valuation yet.</div>';
+
+    Array.prototype.forEach.call(
+      legend.querySelectorAll("[data-inventory-category]"),
+      function (button) {
+        button.addEventListener("click", function () {
+          var index = Number(button.getAttribute("data-inventory-category"));
+          if (index >= 0 && valSegs[index]) selectCategory(valSegs[index].label);
+        });
+      }
+    );
+
+    var chart = $("invCatValChart");
+    var selectedCategory = catVals.find(function (c) {
+      return c.category === state.inventory.category;
+    });
+    Array.prototype.forEach.call(
+      chart.querySelectorAll(".donut-seg"),
+      function (segment, segmentIndex) {
+        var selected = !!selectedCategory && valSegs[segmentIndex] && valSegs[segmentIndex].label === selectedCategory.category;
+        segment.classList.toggle("is-selected", selected);
+        segment.classList.toggle("is-dimmed", !!selectedCategory && !selected);
+      }
+    );
+
+    var centerLabel = chart.querySelector(".donut-center__label");
+    var centerValue = chart.querySelector(".donut-center__value");
+    if (selectedCategory) {
+      centerLabel.textContent = selectedCategory.category;
+      centerValue.textContent = money(selectedCategory.valuation);
+      if (detail) {
+        detail.textContent =
+          selectedCategory.category +
+          ": " +
+          money(selectedCategory.valuation) +
+          " (" +
+          selectedCategory.share_pct.toFixed(1) +
+          "% of inventory value). Showing " +
+          num(selectedCategory.product_count) +
+          " products.";
+      }
+    } else {
+      centerLabel.textContent = "Total Value";
+      centerValue.textContent = money(inv.total_valuation || 0);
+      if (detail) detail.textContent = "Select a category to filter the inventory below.";
+    }
 
     $("catValuationBody").innerHTML = catVals.length
       ? catVals.map(function (c) {

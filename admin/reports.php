@@ -479,6 +479,9 @@
               <div class="panel__body">
                 <div class="chart-wrap" id="invCatValChart"></div>
                 <div class="chart-legend mt-2" id="invCatValLegend"></div>
+                <div class="chart-segment-detail mt-2" id="invCatValDetail" role="status" aria-live="polite">
+                  Select a category to filter the inventory below.
+                </div>
               </div>
             </section>
           </div>
