@@ -8,8 +8,7 @@ This copy runs **in parallel** with the existing app at `/guinhawa`. The origina
 
 - Existing app: `http://localhost/guinhawaaa/`
 - Web root: `C:\xampp2\htdocs\guinhawa_system` (directory junction to this folder)
-- Database: `guinhawa_db` on `127.0.0.1:3306`
-
+- Database: `guinhawa_db` on `127.0.0.1:3306` 
 ---
 
 ## Requirements

@@ -502,13 +502,20 @@
   }
 
   function mapSale(sale) {
+    var businessDate = toISO(sale.date);
+    var recordedAt = toISO(sale.created_at, true);
+    var recordedTime = recordedAt.match(/T\d{2}:\d{2}/) ? recordedAt.slice(10) : "";
+
     return {
       id: "s" + sale.id,
       saleId: Number(sale.id),
       invoice: sale.receipt_no,
       // Use the business date (order_date), not the audit timestamp. Backdated
-      // imports and corrected sales must appear on the day they happened.
-      date: toISO(sale.date, true) || toISO(sale.created_at, true),
+      // imports and corrected sales must appear on the day they happened, but
+      // use the audit timestamp for the time the transaction was recorded.
+      date: businessDate && recordedTime
+        ? businessDate + recordedTime
+        : toISO(sale.date, true) || recordedAt,
       customer: sale.customer || "Walk-in Customer",
       customerPhone: sale.customer_phone || "",
       orderType: sale.order_type || "Walk-in",
