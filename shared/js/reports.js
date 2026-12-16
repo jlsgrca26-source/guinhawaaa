@@ -546,16 +546,17 @@
     }).length;
     var restockCount = (inv.restock_suggestions || []).length;
 
-    var profitSub = s.cost_coverage_pct > 0
-      ? "Margin " + marginText(s.gross_margin_pct) + " on " + s.cost_coverage_pct.toFixed(1) + "% covered"
+    var coveragePct = Number(s.cost_coverage_pct) || 0;
+    var profitSub = coveragePct > 0
+      ? "Margin " + marginText(s.gross_margin_pct) + " on " + coveragePct.toFixed(1) + "% covered"
       : "No product cost data recorded";
 
     $("overviewTiles").innerHTML =
       tileHTML("Gross sales", money(s.gross_sales), "Before discounts", false) +
       tileHTML("Discounts", money(s.total_discount), num(s.transactions) + " transactions", false) +
       tileHTML("Net sales", money(s.net_sales), g.text + " &middot; " + g.sub, true) +
-      tileHTML("COGS (" + (s.profit_basis || "none") + ")", money(s.cogs_total), s.cost_coverage_pct.toFixed(1) + "% sales cost-covered", false) +
-      tileHTML("Gross profit", s.cost_coverage_pct > 0 ? money(s.gross_profit) : "\u2014", profitSub, s.cost_coverage_pct > 0) +
+      tileHTML("COGS (" + (s.profit_basis || "none") + ")", money(s.cogs_total), coveragePct.toFixed(1) + "% sales cost-covered", false) +
+      tileHTML("Gross profit", coveragePct > 0 ? money(s.gross_profit) : "\u2014", profitSub, coveragePct > 0) +
       tileHTML("Daily average", money(s.daily_average), num(s.calendar_days) + " calendar days", false) +
       tileHTML("Avg transaction", money(s.average_sale), num(s.order_lines) + " order lines", false) +
       tileHTML("Active products", num(inv.active_products_count || 0), "Unique catalog items", false) +
@@ -569,11 +570,11 @@
     if (covEl) {
       if (s.net_sales <= 0) {
         covEl.textContent = "No completed sales in the selected period to compute profitability coverage.";
-      } else if (s.cost_coverage_pct >= 99.9 && s.exact_cost_net_sales >= s.net_sales - 0.05) {
+      } else if (coveragePct >= 99.9 && s.exact_cost_net_sales >= s.net_sales - 0.05) {
         covEl.innerHTML = "<strong>Exact Cost Coverage (100%):</strong> All sold items carry captured point-in-time cost snapshots (COGS " + money(s.cogs_exact) + ").";
       } else {
         covEl.innerHTML =
-          "<strong>Cost Coverage Disclosure (" + s.cost_coverage_pct.toFixed(1) + "% of Net Sales):</strong> " +
+          "<strong>Cost Coverage Disclosure (" + coveragePct.toFixed(1) + "% of Net Sales):</strong> " +
           "Verified point-in-time cost snapshots cover <strong>" + money(s.exact_cost_net_sales) + "</strong>; " +
           "estimated cost coverage is <strong>" + money(s.estimated_cost_net_sales) + "</strong>; " +
           "<strong>" + money(s.uncovered_net_sales) + "</strong> has no verified unit cost configured yet and is excluded from Gross Profit &amp; Margin to prevent false 100% margin inflation.";

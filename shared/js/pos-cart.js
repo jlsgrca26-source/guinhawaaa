@@ -12,6 +12,19 @@
   if (!Store || !UI) return;
 
   var STORAGE_PREFIX = "guinhawa_pos_cart:";
+  var syncChannel =
+    typeof window.BroadcastChannel === "function"
+      ? new window.BroadcastChannel("guinhawa_pos_sync")
+      : null;
+
+  function broadcastStockChange(reason) {
+    if (!syncChannel) return;
+    try {
+      syncChannel.postMessage({ type: reason || "stock-change", ts: Date.now() });
+    } catch (error) {
+      /* ignore channel errors */
+    }
+  }
 
   function storageKey() {
     var user = Store.getSession() || Store.getCurrentUser();
@@ -252,10 +265,10 @@
     }
 
     function subtotal() {
-      return state.items.reduce(function (sum, line) {
+      return round(state.items.reduce(function (sum, line) {
         var product = Store.findProduct(line.productId);
-        return sum + (product ? line.qty * Number(product.price) : 0);
-      }, 0);
+        return sum + (product ? round(line.qty * Number(product.price)) : 0);
+      }, 0));
     }
 
     function discountValue() {
@@ -402,8 +415,8 @@
             var product = Store.findProduct(line.productId);
             if (!product) return "";
             var step = stepFor(product);
-            var inputStep = product.sellByWeight ? "0.1" : "1";
-            var minAttr = product.sellByWeight ? "0.1" : "1";
+            var inputStep = product.sellByWeight ? "0.001" : "1";
+            var minAttr = product.sellByWeight ? "0.01" : "1";
             return (
               '<div class="cart-line" data-line="' +
               UI.escape(product.id) +
@@ -499,7 +512,7 @@
 
       var stockInfo = availableForCart(product);
       var max = stockInfo.max;
-      var minimum = product.sellByWeight ? 0.1 : 1;
+      var minimum = product.sellByWeight ? 0.01 : 1;
       var next = product.sellByWeight ? roundWeight(numeric) : Math.floor(numeric);
 
       if (!isFinite(next) || next <= 0) {
@@ -527,7 +540,7 @@
         return;
       }
 
-      if (next < minimum) next = minimum;
+      if (next < minimum) next = Math.min(minimum, max);
       if (!product.sellByWeight) next = Math.round(next);
 
       line.qty = next;
@@ -551,6 +564,13 @@
     function addToCart(productId, qty) {
       var product = Store.findProduct(productId);
       if (!product) return false;
+      if (Store.expiryState(product).key === "expired") {
+        UI.toast(product.name + " has expired and cannot be sold.", {
+          type: "danger",
+          title: "Expired product",
+        });
+        return false;
+      }
 
       var amount = product.sellByWeight
         ? roundWeight(qty)
@@ -757,11 +777,23 @@
           style +
           "</style></head><body>" +
           receiptBody(txn, lastSale.tendered, lastSale.change) +
-          "<script>window.addEventListener('load',function(){window.focus();window.print()});<\/script>" +
           "</body></html>"
       );
       win.document.close();
       win.focus();
+      var triggerPrint = function () {
+        try {
+          win.focus();
+          win.print();
+        } catch (error) {
+          /* user can print manually from the preview window */
+        }
+      };
+      if (win.document.readyState === "complete") {
+        window.setTimeout(triggerPrint, 80);
+      } else {
+        win.addEventListener("load", triggerPrint, { once: true });
+      }
     }
 
     /* ----------------------------- Checkout ----------------------------- */
@@ -784,6 +816,15 @@
           UI.toast("A product in this cart is no longer available.", {
             type: "danger",
             title: "Catalog changed",
+          });
+          renderCart();
+          notifyChange();
+          return;
+        }
+        if (Store.expiryState(cartProduct).key === "expired") {
+          UI.toast(cartProduct.name + " has expired and cannot be sold. Remove it from the cart.", {
+            type: "danger",
+            title: "Expired product",
           });
           renderCart();
           notifyChange();
@@ -833,46 +874,75 @@
         return;
       }
 
+      var phoneInput = $(cfg.customerPhoneId);
+      var phoneValue = phoneInput ? phoneInput.value.trim() : "";
+      if (phoneValue && (!/^[0-9+()\s-]{7,40}$/.test(phoneValue) || (phoneValue.match(/\d/g) || []).length < 7)) {
+        if (phoneInput) {
+          phoneInput.classList.add("is-invalid");
+          phoneInput.focus();
+        }
+        UI.toast("Enter a valid phone number with at least 7 digits.", {
+          type: "warning",
+          title: "Invalid phone number",
+        });
+        return;
+      }
+      if (phoneInput) phoneInput.classList.remove("is-invalid");
+
       var button = $(cfg.checkoutId);
       var currentUser = Store.getCurrentUser();
+      var snapshot = {
+        customer:
+          ($(cfg.customerId) ? $(cfg.customerId).value.trim() : "") ||
+          "Walk-in Customer",
+        customerPhone: $(cfg.customerPhoneId)
+          ? $(cfg.customerPhoneId).value.trim()
+          : "",
+        cashierId: currentUser ? currentUser.id : "",
+        payment: method,
+        status: status,
+        discount: discountValue(),
+        amountTendered: tendered,
+        items: state.items.map(function (line) {
+          return { productId: line.productId, qty: line.qty };
+        }),
+      };
+      var cartSig = JSON.stringify({
+        items: snapshot.items,
+        discount: snapshot.discount,
+        payment: snapshot.payment,
+        customer: snapshot.customer,
+        customerPhone: snapshot.customerPhone,
+      });
+      if (!state.pendingTxnId || state.pendingTxnSig !== cartSig) {
+        state.pendingTxnId = "WEB-" + Store.uid("txn").toUpperCase();
+        state.pendingTxnSig = cartSig;
+      }
+      snapshot.transactionId = state.pendingTxnId;
       UI.busy(button, true, status === "Pending" ? "Recording pending sale\u2026" : "Completing sale\u2026");
 
-      window.setTimeout(function () {
-        var result = Store.addTransaction({
-          customer:
-            ($(cfg.customerId) ? $(cfg.customerId).value.trim() : "") ||
-            "Walk-in Customer",
-          customerPhone: $(cfg.customerPhoneId)
-            ? $(cfg.customerPhoneId).value.trim()
-            : "",
-          cashierId: currentUser ? currentUser.id : "",
-          payment: method,
-          status: status,
-          discount: discountValue(),
-          amountTendered: tendered,
-          items: state.items.map(function (line) {
-            return { productId: line.productId, qty: line.qty };
-          }),
-        });
+      var result = Store.addTransaction(snapshot);
+      UI.busy(button, false);
 
-        UI.busy(button, false);
+      if (!result.ok) {
+        UI.toast(result.message, { type: "danger", title: "Sale not recorded" });
+        return;
+      }
 
-        if (!result.ok) {
-          UI.toast(result.message, { type: "danger", title: "Sale not recorded" });
-          return;
-        }
+      state.pendingTxnId = "";
+      state.pendingTxnSig = "";
+      var change = status === "Pending" || method !== "Cash" ? null : round(tendered - amountDue);
+      clearCart(true);
+      broadcastStockChange("sale-completed");
+      if (typeof cfg.onAfterCheckout === "function") {
+        cfg.onAfterCheckout(result);
+      }
 
-        var change = status === "Pending" || method !== "Cash" ? null : round(tendered - amountDue);
-        clearCart(true);
-        if (typeof cfg.onAfterCheckout === "function") {
-          cfg.onAfterCheckout(result);
-        }
-
-        UI.toast(
-          result.transaction.invoice +
-            (status === "Pending" ? " recorded with payment pending for " : " completed for ") +
-            Store.money(result.transaction.total) +
-            ".",
+      UI.toast(
+        result.transaction.invoice +
+          (status === "Pending" ? " recorded with payment pending for " : " completed for ") +
+          Store.money(result.transaction.total) +
+          ".",
           { type: status === "Pending" ? "warning" : "success", title: status === "Pending" ? "Pending sale recorded" : "Sale recorded", delay: 4000 }
         );
 
@@ -903,7 +973,6 @@
         window.setTimeout(function () {
           showReceipt(result.transaction, tendered, change);
         }, 320);
-      }, 300);
     }
 
     function fillCustomers() {
@@ -1092,12 +1161,37 @@
       }
     }
 
+    function bindRemoteSync() {
+      if (!syncChannel) return;
+      var pendingSync = false;
+      function applyRemoteSync() {
+        pendingSync = false;
+        if (!Store.reload || !Store.reload()) return;
+        fillCustomers();
+        renderCart();
+        notifyChange();
+      }
+      syncChannel.addEventListener("message", function () {
+        if (document.hidden) {
+          pendingSync = true;
+          return;
+        }
+        applyRemoteSync();
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && pendingSync) {
+          applyRemoteSync();
+        }
+      });
+    }
+
     function init() {
       pruneStaleItems(true);
       fillCustomers();
       syncInputsFromState();
       renderCart();
       bindEvents();
+      bindRemoteSync();
     }
 
     return {
@@ -1159,7 +1253,7 @@
 
       var openKg = Number(kgProduct.qty) || 0;
       var curSacks = Math.floor(Number(sackProduct.qty) || 0);
-      var valid = count >= 1 && count <= maxSacks && perSack > 0;
+      var valid = count >= 1 && count <= maxSacks && perSack >= 0.1 && perSack <= 1000;
 
       if ($("openSackPreviewLabel")) {
         $("openSackPreviewLabel").textContent =
@@ -1180,7 +1274,7 @@
       }
 
       if (countEl) countEl.classList.toggle("is-invalid", count < 1 || count > maxSacks);
-      if (kgEl) kgEl.classList.toggle("is-invalid", perSack <= 0);
+      if (kgEl) kgEl.classList.toggle("is-invalid", perSack < 0.1 || perSack > 1000);
       if (errEl) {
         if (count < 1 || count > maxSacks) {
           errEl.textContent =
@@ -1188,8 +1282,8 @@
               ? "No sealed sacks are available to open."
               : "Enter between 1 and " + Store.number(maxSacks) + " sacks.";
           errEl.style.display = "block";
-        } else if (perSack <= 0) {
-          errEl.textContent = "Enter or choose how many kg are in 1 sack (e.g. 25 or 50).";
+        } else if (perSack < 0.1 || perSack > 1000) {
+          errEl.textContent = "Enter how many kg are in 1 sack (between 0.1 and 1000, e.g. 25 or 50).";
           errEl.style.display = "block";
         } else {
           errEl.style.display = "none";
@@ -1277,6 +1371,7 @@
       }
 
       var opened = result.opened;
+      broadcastStockChange("sack-opened");
       bootstrap.Modal.getOrCreateInstance(modalEl).hide();
       UI.toast(
         "Opened " +

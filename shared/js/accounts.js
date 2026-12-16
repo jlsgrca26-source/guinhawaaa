@@ -94,6 +94,18 @@
     return "";
   }
 
+  function secureRandomInt(max) {
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      var arr = new Uint32Array(1);
+      var limit = Math.floor(0x100000000 / max) * max;
+      do {
+        window.crypto.getRandomValues(arr);
+      } while (arr[0] >= limit);
+      return arr[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  }
+
   function randomPassword() {
     var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     var lower = "abcdefghijkmnopqrstuvwxyz";
@@ -103,7 +115,7 @@
     var chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
     for (var i = 0; i < 8; i += 1) chars.push(pick(all));
     for (var j = chars.length - 1; j > 0; j -= 1) {
-      var k = Math.floor(Math.random() * (j + 1));
+      var k = secureRandomInt(j + 1);
       var temp = chars[j];
       chars[j] = chars[k];
       chars[k] = temp;
@@ -112,7 +124,7 @@
   }
 
   function pick(characters) {
-    return characters.charAt(Math.floor(Math.random() * characters.length));
+    return characters.charAt(secureRandomInt(characters.length));
   }
 
   function setPasswordVisibility(input, button, visible) {
@@ -496,7 +508,8 @@
       title: "Create this staff account?",
       html:
         '<p class="mb-2"><strong>' + htmlEscape(values.name) + "</strong> will be added as a <strong>" +
-        htmlEscape(values.role) + "</strong> with status <strong>Active</strong>.</p>" +
+        htmlEscape(values.role) + "</strong> with status <strong>" +
+        htmlEscape(values.status === "inactive" ? "Inactive" : "Active") + "</strong>.</p>" +
         '<p class="mb-2">Sign-in email: <strong>' + htmlEscape(values.email) + "</strong></p>" +
         '<p class="mb-0">They must replace the default password the first time they sign in before any dashboard opens.</p>',
       icon: "question",

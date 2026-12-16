@@ -99,7 +99,7 @@
             </div>
             <div>
               <label class="form-label" for="posCustomerPhone">Phone number <span class="text-app-muted">(optional)</span></label>
-              <input class="form-control form-control-sm" id="posCustomerPhone" type="tel" inputmode="tel" maxlength="40" placeholder="e.g. 09xx xxx xxxx" autocomplete="tel">
+              <input class="form-control form-control-sm" id="posCustomerPhone" type="tel" inputmode="tel" maxlength="40" pattern="[0-9+() -]{7,40}" title="Use 7 to 40 digits, spaces, dashes, parentheses or a leading plus sign" placeholder="e.g. 09xx xxx xxxx" autocomplete="tel">
             </div>
           </div>
 
@@ -252,7 +252,7 @@
           <div class="weight-presets" id="weightPresets"></div>
 
           <label class="form-label" for="weightInput" id="weightInputLabel">Weight (kg)</label>
-          <input class="form-control" id="weightInput" type="number" min="0.1" step="0.1" value="1.5" inputmode="decimal">
+          <input class="form-control" id="weightInput" type="number" min="0.01" step="0.001" value="1.5" inputmode="decimal">
           <div class="form-text" id="weightHint">Enter the exact number of kilograms to add.</div>
           <div class="invalid-feedback" id="weightError">Enter a weight greater than zero and within available stock.</div>
 
@@ -301,7 +301,7 @@
             </div>
             <div class="col-6">
               <label class="form-label" for="openSackKg">Kg per sack</label>
-              <input class="form-control" id="openSackKg" type="number" min="0.1" step="0.1" placeholder="e.g. 25 or 50" inputmode="decimal">
+              <input class="form-control" id="openSackKg" type="number" min="0.1" max="1000" step="0.001" placeholder="e.g. 25 or 50" inputmode="decimal">
             </div>
           </div>
 
@@ -381,11 +381,11 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=receipt-customer-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=receipt-business-name-20261203-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=pos-recent-sales-removed-20261202-1')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-analytics.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=20261216-2')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=20261216-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-analytics.js?v=20261216-1')) ?>" defer></script>
 </body>
 </html>

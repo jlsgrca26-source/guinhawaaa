@@ -192,8 +192,8 @@
     var input = $("stockInQty");
     var qty = Store.roundQty(Math.max(0, Number(input.value) || 0));
     if (product && input) {
-      input.step = product.sellByWeight ? "0.1" : "1";
-      input.min = product.sellByWeight ? "0.1" : "1";
+      input.step = product.sellByWeight ? "0.001" : "1";
+      input.min = product.sellByWeight ? "0.01" : "1";
     }
     if (!product) {
       $("stockInCurrent").textContent = "Select a product to see its current balance.";
@@ -201,11 +201,12 @@
         '<i class="bi bi-arrow-left-right" aria-hidden="true"></i><div>Choose a product and quantity to preview the new balance.</div>';
       return;
     }
+    var nextIn = Store.roundQty(product.qty + qty);
     $("stockInCurrent").textContent =
       product.name + " currently has " + Store.number(product.qty) + " " + Store.unitLabel(product.unit, product.qty) + " on hand.";
     $("stockInPreview").innerHTML =
       '<i class="bi bi-arrow-right" aria-hidden="true"></i><div>New balance after receipt: <strong>' +
-      Store.number(product.qty + qty) + " " + UI.escape(Store.unitLabel(product.unit, product.qty + qty)) +
+      Store.number(nextIn) + " " + UI.escape(Store.unitLabel(product.unit, nextIn)) +
       "</strong> &middot; minimum " + Store.number(product.minStock) + "</div>";
   }
 
@@ -214,8 +215,8 @@
     var input = $("stockOutQty");
     var qty = Store.roundQty(Math.max(0, Number(input.value) || 0));
     if (product && input) {
-      input.step = product.sellByWeight ? "0.1" : "1";
-      input.min = product.sellByWeight ? "0.1" : "1";
+      input.step = product.sellByWeight ? "0.001" : "1";
+      input.min = product.sellByWeight ? "0.01" : "1";
     }
     if (!product) {
       $("stockOutCurrent").textContent = "Select a product to see its current balance.";
@@ -223,7 +224,7 @@
         '<i class="bi bi-arrow-left-right" aria-hidden="true"></i><div>Choose a product and quantity to preview the new balance.</div>';
       return;
     }
-    var after = product.qty - qty;
+    var after = Store.roundQty(product.qty - qty);
     $("stockOutCurrent").textContent =
       product.name + " currently has " + Store.number(product.qty) + " " + Store.unitLabel(product.unit, product.qty) + " on hand.";
     if (after < 0) {
@@ -245,7 +246,9 @@
     select.innerHTML = productOptions(productId || "");
     $("stockInQty").value = 1;
     $("stockInSupplier").innerHTML = supplierOptions("");
-    $("stockInRef").value = "DR-" + new Date().getFullYear() + "-" + String(154 + Store.data.history.length).slice(-4);
+    $("stockInRef").value = "";
+    if ($("stockInReceived")) $("stockInReceived").value = "";
+    if ($("stockInBatch")) $("stockInBatch").value = "";
     $("stockInExpiry").value = "";
     $("stockInNotes").value = "";
     $("stockInForm").classList.remove("was-validated");
@@ -285,7 +288,7 @@
     var expiry = $("stockInExpiry").value;
     var supplierId = $("stockInSupplier").value;
     var before = Number(product.qty) || 0;
-    var after = before + qty;
+    var after = Store.roundQty(before + qty);
 
     if (stockActionBusy) return;
     stockActionBusy = true;
@@ -372,7 +375,7 @@
     }
 
     var before = Number(product.qty) || 0;
-    var after = before - qty;
+    var after = Store.roundQty(before - qty);
 
     if (stockActionBusy) return;
     stockActionBusy = true;
@@ -402,7 +405,7 @@
       if (!confirmed) return;
 
       var result = Store.adjustStock(product.id, "out", qty, {
-        ref: "ADJ-" + new Date().getFullYear() + "-" + String(200 + Store.data.history.length).slice(-4),
+        ref: "",
         reason: $("stockOutReason").value,
         notes: $("stockOutNotes").value.trim(),
       });
@@ -492,7 +495,14 @@
   /* --------------------------------- Events ------------------------------- */
 
   function focusRow(productId) {
-    var row = document.querySelector('#inventoryBody tr[data-id="' + productId + '"]');
+    var rows = document.querySelectorAll("#inventoryBody tr[data-id]");
+    var row = null;
+    for (var i = 0; i < rows.length; i += 1) {
+      if (rows[i].getAttribute("data-id") === String(productId)) {
+        row = rows[i];
+        break;
+      }
+    }
     if (!row) return;
     row.classList.add("row-focus");
     row.scrollIntoView({ block: "center", behavior: "smooth" });

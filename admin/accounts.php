@@ -258,8 +258,8 @@
                 </div>
                 <div class="col-12 col-md-6">
                   <label class="form-label" for="accountUsername">Username <span class="opt">Optional</span></label>
-                  <input class="form-control" id="accountUsername" type="text" placeholder="Auto-generated from email" pattern="[A-Za-z0-9._-]+" title="Use letters, numbers, dots, dashes or underscores" autocomplete="off">
-                  <div class="invalid-feedback">Enter a unique username (letters, numbers, dots, dashes, underscores).</div>
+                  <input class="form-control" id="accountUsername" type="text" placeholder="Auto-generated from email" minlength="3" maxlength="60" pattern="[A-Za-z0-9._-]{3,60}" title="Use 3 to 60 letters, numbers, dots, dashes or underscores" autocomplete="off">
+                  <div class="invalid-feedback">Enter a unique username (3 to 60 letters, numbers, dots, dashes, underscores).</div>
                   <div class="form-text">Leave blank to generate one from the staff member's email.</div>
                 </div>
                 <div class="col-12 col-md-6">
@@ -379,9 +379,9 @@
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/sweetalert2/sweetalert2.all.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=reports-bi-20261201-9')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/accounts.js?v=remove-inline-archive-20261203-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/accounts.js?v=20261216-1')) ?>" defer></script>
 </body>
 </html>

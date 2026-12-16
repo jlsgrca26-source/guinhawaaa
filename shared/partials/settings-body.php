@@ -344,7 +344,7 @@ declare(strict_types=1);
                 <div class="col-md-6">
                   <label class="form-label" for="mailAppPassword">Google App Password</label>
                   <input class="form-control" id="mailAppPassword" type="password" autocomplete="new-password" placeholder="Enter to set or replace the password">
-                  <div class="form-text" id="mailPasswordHelp">Use a Google App Password, not your regular Gmail password. It is saved securely and never shown again.</div>
+                  <div class="form-text" id="mailPasswordHelp">Use a Google App Password (16&ndash;64 letters or numbers, no spaces), not your regular Gmail password. It is saved securely and never shown again.</div>
                 </div>
               </div>
               <div class="alert-app mt-3" role="status" aria-live="polite" id="mailSettingsStatus">

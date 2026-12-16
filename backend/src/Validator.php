@@ -18,9 +18,20 @@ final class Validator
     public const ORDER_STATUSES = ['Pending', 'Confirmed', 'Processing', 'Completed', 'Cancelled'];
     public const STOCK_OUT_REASONS = ['Customer Order', 'Usage', 'Damaged', 'Expired', 'Transfer'];
 
+    private static function scalarString(mixed $value, string $label): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        if (is_array($value) || is_object($value) || is_bool($value)) {
+            throw new HttpException("$label must be text.", 422, 'VALIDATION');
+        }
+        return (string) $value;
+    }
+
     public static function text(mixed $value, string $label, int $min = 1, int $max = 190): string
     {
-        $clean = trim((string) ($value ?? ''));
+        $clean = trim(self::scalarString($value, $label));
         $length = mb_strlen($clean);
         if ($length < $min) {
             throw new HttpException("$label is required.", 422, 'VALIDATION');
@@ -36,7 +47,7 @@ final class Validator
 
     public static function optionalText(mixed $value, string $label, int $max = 190): string
     {
-        $clean = trim((string) ($value ?? ''));
+        $clean = trim(self::scalarString($value, $label));
         if ($clean === '') {
             return '';
         }
@@ -65,25 +76,29 @@ final class Validator
         return $clean;
     }
 
-    public static function contact(mixed $value): ?string
+    public static function contact(mixed $value, bool $required = false): ?string
     {
         $clean = self::optionalText($value, 'Contact number', 40);
         if ($clean === '') {
+            if ($required) {
+                throw new HttpException('Contact number is required.', 422, 'VALIDATION');
+            }
             return null;
         }
-        if (!preg_match('/^[0-9+()\s-]{7,40}$/', $clean)) {
-            throw new HttpException('Please enter a valid contact number.', 422, 'VALIDATION');
+        if (!preg_match('/^[0-9+()\s-]{7,40}$/', $clean) || preg_match_all('/\d/', $clean) < 7) {
+            throw new HttpException('Please enter a valid contact number with at least 7 digits.', 422, 'VALIDATION');
         }
         return $clean;
     }
 
     public static function password(mixed $value, string $label = 'Password'): string
     {
-        $clean = (string) ($value ?? '');
-        if (strlen($clean) < 10) {
+        $clean = self::scalarString($value, $label);
+        $length = mb_strlen($clean);
+        if ($length < 10) {
             throw new HttpException("$label must be at least 10 characters.", 422, 'VALIDATION');
         }
-        if (strlen($clean) > 128) {
+        if ($length > 128) {
             throw new HttpException("$label must be 128 characters or fewer.", 422, 'VALIDATION');
         }
         if (!preg_match('/[a-z]/', $clean)) {
@@ -118,7 +133,7 @@ final class Validator
 
     public static function staffRole(mixed $value): string
     {
-        $clean = strtolower(trim((string) ($value ?? '')));
+        $clean = strtolower(trim(self::scalarString($value, 'Role')));
         if ($clean === 'counter-staff') {
             $clean = 'cashier';
         }
@@ -130,7 +145,7 @@ final class Validator
 
     public static function status(mixed $value): string
     {
-        $clean = strtolower(trim((string) ($value ?? '')));
+        $clean = strtolower(trim(self::scalarString($value, 'Account status')));
         if (!in_array($clean, self::STATUSES, true)) {
             throw new HttpException('Account status must be Active, Inactive, or Pending.', 422, 'VALIDATION');
         }
@@ -145,7 +160,11 @@ final class Validator
 
     public static function number(mixed $value, string $label, float $min = 0.0, ?float $max = null): float
     {
-        if ($value === '' || $value === null || !is_numeric($value)) {
+        if (
+            $value === '' || $value === null
+            || is_bool($value) || is_array($value) || is_object($value)
+            || !is_numeric($value)
+        ) {
             throw new HttpException("$label must be a valid number.", 422, 'VALIDATION');
         }
         $number = (float) $value;
@@ -164,7 +183,11 @@ final class Validator
      */
     public static function quantity(mixed $value, string $label, float $min = 0.0, ?float $max = null): float
     {
-        if ($value === '' || $value === null || !is_numeric($value)) {
+        if (
+            $value === '' || $value === null
+            || is_bool($value) || is_array($value) || is_object($value)
+            || !is_numeric($value)
+        ) {
             throw new HttpException("$label must be a valid number.", 422, 'VALIDATION');
         }
         $number = (float) $value;
@@ -177,21 +200,31 @@ final class Validator
         return round($number, 3);
     }
 
-    public static function integer(mixed $value, string $label, int $min = 1): int
+    public static function integer(mixed $value, string $label, int $min = 1, ?int $max = null): int
     {
-        if ($value === '' || $value === null || !is_numeric($value) || (int) $value != $value) {
+        if (is_int($value)) {
+            $number = $value;
+        } elseif (is_string($value) && preg_match('/^[+-]?\d+$/', trim($value))) {
+            $parsed = filter_var(trim($value), FILTER_VALIDATE_INT);
+            if ($parsed === false) {
+                throw new HttpException("$label is out of range.", 422, 'VALIDATION');
+            }
+            $number = $parsed;
+        } else {
             throw new HttpException("$label must be a whole number.", 422, 'VALIDATION');
         }
-        $number = (int) $value;
         if ($number < $min) {
-            throw new HttpException("$label is invalid.", 422, 'VALIDATION');
+            throw new HttpException("$label must be at least $min.", 422, 'VALIDATION');
+        }
+        if ($max !== null && $number > $max) {
+            throw new HttpException("$label must be $max or lower.", 422, 'VALIDATION');
         }
         return $number;
     }
 
     public static function date(mixed $value, string $label, bool $required = false): ?string
     {
-        $clean = trim((string) ($value ?? ''));
+        $clean = trim(self::scalarString($value, $label));
         if ($clean === '') {
             if ($required) {
                 throw new HttpException("$label is required.", 422, 'VALIDATION');
@@ -202,7 +235,31 @@ final class Validator
         if (!$parsed || $parsed->format('Y-m-d') !== $clean) {
             throw new HttpException("$label must be a valid date.", 422, 'VALIDATION');
         }
+        $year = (int) $parsed->format('Y');
+        if ($year < 1900 || $year > 2100) {
+            throw new HttpException("$label must be between 1900 and 2100.", 422, 'VALIDATION');
+        }
         return $clean;
+    }
+
+    public static function productDateOrder(
+        ?string $manufacturedDate,
+        ?string $receivedDate,
+        ?string $expirationDate,
+    ): void {
+        $today = date('Y-m-d');
+        if ($manufacturedDate !== null && $manufacturedDate > $today) {
+            throw new HttpException('Manufacture date cannot be in the future.', 422, 'VALIDATION');
+        }
+        if ($manufacturedDate !== null && $receivedDate !== null && $receivedDate < $manufacturedDate) {
+            throw new HttpException('Date item received cannot be earlier than the manufacture date.', 422, 'VALIDATION');
+        }
+        if ($manufacturedDate !== null && $expirationDate !== null && $expirationDate < $manufacturedDate) {
+            throw new HttpException('Expiration date cannot be earlier than the manufacture date.', 422, 'VALIDATION');
+        }
+        if ($receivedDate !== null && $expirationDate !== null && $expirationDate < $receivedDate) {
+            throw new HttpException('Expiration date cannot be earlier than the date received.', 422, 'VALIDATION');
+        }
     }
 
     public static function unit(mixed $value): string
@@ -226,23 +283,29 @@ final class Validator
      */
     public static function imageReference(mixed $value, string $label = 'Image'): string
     {
-        $clean = trim((string) ($value ?? ''));
+        $clean = trim(self::scalarString($value, $label));
         if ($clean === '') {
             return '';
         }
         if (strlen($clean) > 2_000_000) {
             throw new HttpException("$label is too large. Choose an image under 1 MB.", 422, 'VALIDATION');
         }
-        if (preg_match('#^https?://#i', $clean)) {
-            if (strlen($clean) > 600) {
-                throw new HttpException("$label URL is too long.", 422, 'VALIDATION');
-            }
-            return $clean;
-        }
         if (preg_match('#^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$#i', $clean)) {
             return $clean;
         }
-        if (str_starts_with($clean, '/')) {
+        if (preg_match('/[\x00-\x1f\x7f"\'<>\\\\\s]/', $clean)) {
+            throw new HttpException("$label contains invalid characters.", 422, 'VALIDATION');
+        }
+        if (preg_match('#^https?://#i', $clean)) {
+            if (strlen($clean) > 600 || filter_var($clean, FILTER_VALIDATE_URL) === false) {
+                throw new HttpException("$label URL is invalid or too long.", 422, 'VALIDATION');
+            }
+            return $clean;
+        }
+        if (str_starts_with($clean, '/') && !str_starts_with($clean, '//')) {
+            if (strlen($clean) > 600) {
+                throw new HttpException("$label path is too long.", 422, 'VALIDATION');
+            }
             return $clean;
         }
         throw new HttpException("$label must be a web address or a PNG/JPG/WebP image.", 422, 'VALIDATION');

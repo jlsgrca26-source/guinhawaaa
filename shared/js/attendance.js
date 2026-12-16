@@ -22,8 +22,16 @@
     "Not recorded": "neutral",
   };
 
-  var selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(UI.param("date") || "")
-    ? UI.param("date")
+  function isRealISODate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
+    var parts = value.split("-").map(Number);
+    var parsed = new Date(parts[0], parts[1] - 1, parts[2]);
+    return parsed.getFullYear() === parts[0] && parsed.getMonth() === parts[1] - 1 && parsed.getDate() === parts[2];
+  }
+
+  var requestedDate = UI.param("date") || "";
+  var selectedDate = isRealISODate(requestedDate)
+    ? requestedDate
     : Store.todayISO();
   selectedDate = selectedDate > Store.todayISO() ? Store.todayISO() : selectedDate;
 
@@ -354,7 +362,7 @@
 
     var isToday = selectedDate === Store.todayISO();
     var time = isToday ? nowTime() : "17:00";
-    if (timeToMinutes(time) <= timeToMinutes(record.timeIn)) {
+    if (!isToday && timeToMinutes(time) <= timeToMinutes(record.timeIn)) {
       UI.toast("Time out must be later than time in. Use Edit to correct the record.", {
         type: "danger",
         title: "Invalid time",

@@ -17,7 +17,7 @@ final class OrderController
     public static function setStatus(int $id): never
     {
         $actor = Auth::requireAdmin();
-        $status = (string) (Http::body()['status'] ?? '');
+        $status = Validator::text(Http::body()['status'] ?? '', 'Order status', 1, 20);
         if (!in_array($status, Validator::ORDER_STATUSES, true)) {
             throw new HttpException('Please choose a valid order status.', 422, 'VALIDATION');
         }

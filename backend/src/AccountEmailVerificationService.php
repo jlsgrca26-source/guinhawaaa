@@ -45,7 +45,7 @@ final class AccountEmailVerificationService
             strcasecmp((string) ($account['email'] ?? ''), $email) === 0
             && !empty($account['email_verified'])
         ) {
-            return ['alreadyVerified' => true, 'verification' => self::status($user)];
+            return ['ok' => true, 'alreadyVerified' => true, 'verification' => self::status($user)];
         }
 
         self::assertEmailAvailable($email, $id);
@@ -124,6 +124,7 @@ final class AccountEmailVerificationService
         );
 
         return [
+            'ok' => true,
             'alreadyVerified' => false,
             'message' => 'A verification code was sent to ' . $email . '. It expires in 10 minutes.',
             'verification' => self::status($user),

@@ -202,7 +202,7 @@ if (\Guinhawa\Auth::user()) {
   <script src="vendor/react/react-dom.production.min.js" defer></script>
   <script src="vendor/react/framer-motion.js" defer></script>
   <script src="js/intro-app.js?v=login-react-egg-20261130-22" defer></script>
-  <script src="../shared/js/store.js?v=sales-split-20261201-1" defer></script>
+  <script src="../shared/js/store.js?v=20261216-1" defer></script>
   <script src="js/script.js?v=login-react-egg-20261130-22" defer></script>
 </body>
 </html>

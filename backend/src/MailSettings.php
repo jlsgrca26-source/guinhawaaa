@@ -76,7 +76,7 @@ final class MailSettings
         }
         if (!preg_match('/^[A-Za-z0-9]{16,64}$/', $password)) {
             throw new HttpException(
-                'The Google App Password must be 16 characters with no spaces.',
+                'The App Password must be 16 to 64 letters or numbers with no spaces.',
                 422,
                 'VALIDATION',
             );

@@ -85,7 +85,7 @@ final class AttendanceController
         $name = Validator::text($body['name'] ?? '', 'Employee name', 1, 160);
         $note = Validator::optionalText($body['note'] ?? '', 'Note', 255);
 
-        $status = trim((string) ($body['status'] ?? ''));
+        $status = Validator::text($body['status'] ?? '', 'Attendance status', 1, 20);
         $statuses = ['Present', 'Late', 'On Leave', 'Absent', 'Not recorded'];
         if (!in_array($status, $statuses, true)) {
             throw new HttpException('Choose a valid attendance status.', 422, 'VALIDATION');
@@ -170,7 +170,7 @@ final class AttendanceController
 
     private static function resolveCode(array $actor, mixed $requested): string
     {
-        $requested = strtoupper(trim((string) ($requested ?? '')));
+        $requested = strtoupper(Validator::optionalText($requested, 'Employee code', 40));
         if ($actor['role'] !== 'admin') {
             return $actor['code'];
         }
@@ -187,7 +187,7 @@ final class AttendanceController
         }
 
         $employee = Database::fetchOne(
-            "SELECT full_name FROM " . Schema::t('users') . " WHERE employee_code = ? AND status = 'active' LIMIT 1",
+            "SELECT full_name FROM " . Schema::t('users') . " WHERE employee_code = ? AND status = 'active' AND deleted_at IS NULL LIMIT 1",
             [$code],
         );
         if ($employee) {
@@ -198,10 +198,6 @@ final class AttendanceController
             return $actor['name'];
         }
 
-        $name = trim((string) ($requested ?? ''));
-        if ($name === '') {
-            throw new HttpException('That employee code does not match an active staff account.', 422, 'VALIDATION');
-        }
-        return Validator::text($name, 'Employee name', 1, 160);
+        throw new HttpException('That employee code does not match an active staff account.', 422, 'VALIDATION');
     }
 }

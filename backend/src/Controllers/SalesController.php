@@ -22,7 +22,7 @@ final class SalesController
         $actor = Auth::requireRole(['counter-staff']);
         $body = Http::body();
 
-        $transactionId = trim((string) ($body['transaction_id'] ?? ''));
+        $transactionId = Validator::optionalText($body['transaction_id'] ?? '', 'Transaction ID', 80);
         if ($transactionId !== '') {
             $prior = Database::fetchOne(
                 'SELECT id FROM ' . Schema::t('orders') . '
@@ -40,12 +40,14 @@ final class SalesController
             throw new HttpException('Your cart is empty. Add at least one product.', 422, 'VALIDATION');
         }
 
-        $paymentMethod = (string) ($body['payment_method'] ?? '');
+        $paymentMethod = Validator::text($body['payment_method'] ?? '', 'Payment method', 1, 20);
         if (!in_array($paymentMethod, Validator::PAYMENT_METHODS, true)) {
             throw new HttpException('Please choose a valid payment method.', 422, 'VALIDATION');
         }
 
-        $paymentStatus = (string) ($body['status'] ?? 'Completed');
+        $paymentStatus = (array_key_exists('status', $body) && $body['status'] !== '' && $body['status'] !== null)
+            ? Validator::text($body['status'], 'Payment status', 1, 20)
+            : 'Completed';
         if (!in_array($paymentStatus, ['Completed', 'Pending'], true)) {
             throw new HttpException('Choose Paid or Pending as the payment status.', 422, 'VALIDATION');
         }
@@ -58,11 +60,13 @@ final class SalesController
         $customer = Validator::optionalText($body['customer'] ?? '', 'Customer', 160) ?: 'Walk-in Customer';
         $customerPhone = Validator::contact($body['customer_phone'] ?? '');
         $customerId = Validator::optionalText($body['customer_id'] ?? '', 'Customer ID', 20);
-        $orderType = (string) ($body['order_type'] ?? 'Walk-in');
+        $orderType = (array_key_exists('order_type', $body) && $body['order_type'] !== '' && $body['order_type'] !== null)
+            ? Validator::text($body['order_type'], 'Order type', 1, 20)
+            : 'Walk-in';
         if (!in_array($orderType, Validator::ORDER_TYPES, true)) {
-            $orderType = 'Walk-in';
+            throw new HttpException('Choose a valid order type.', 422, 'VALIDATION');
         }
-        $discount = Validator::number($body['discount'] ?? 0, 'Discount', 0);
+        $discount = Validator::number($body['discount'] ?? 0, 'Discount', 0, 9999999999.99);
         $amountTendered = $body['amount_tendered'] ?? null;
         $today = date('Y-m-d');
 
@@ -246,7 +250,7 @@ final class SalesController
             if ($paymentStatus !== 'Pending' && $paymentMethod === 'Cash') {
                 $tendered = ($total <= 0.0 && ($amountTendered === null || $amountTendered === ''))
                     ? 0.0
-                    : Validator::number($amountTendered, 'Cash amount received', 0);
+                    : Validator::number($amountTendered, 'Cash amount received', 0, 9999999999.99);
                 if ($tendered < $total) {
                     throw new HttpException('The amount received is lower than the amount due.', 422, 'VALIDATION');
                 }
@@ -285,16 +289,7 @@ final class SalesController
             );
             $saleId = Database::lastId();
 
-            foreach ($priced as $idx => $line) {
-                if (!empty($preOpenSacks[$idx])) {
-                    $openedSacks[] = Inventory::openSack(
-                        $line['product_id'],
-                        (int) $preOpenSacks[$idx],
-                        $actor,
-                        "Auto-opened for {$receiptNo}",
-                    );
-                }
-
+            foreach ($priced as $line) {
                 Database::execute(
                     'INSERT INTO ' . Schema::t('order_items') . '
                         (order_id, product_id, variant_key, product_name, category, unit, quantity, price, total, unit_cost_at_sale, line_cost_basis)
@@ -313,6 +308,21 @@ final class SalesController
                         $line['line_cost_basis'],
                     ],
                 );
+            }
+
+            // Apply stock deductions in the exact same order used by $stockPools
+            // (whole sacks before retail/kg auto-opens and legacy kg fallbacks) so
+            // Inventory::openSack() never gets overwritten by a stale $line['next'].
+            foreach (array_merge($sackIndices, $otherIndices) as $idx) {
+                $line = $priced[$idx];
+                if (!empty($preOpenSacks[$idx])) {
+                    $openedSacks[] = Inventory::openSack(
+                        $line['product_id'],
+                        (int) $preOpenSacks[$idx],
+                        $actor,
+                        "Auto-opened for {$receiptNo}",
+                    );
+                }
 
                 $next = $line['next'];
                 Inventory::setStock($line['product_id'], $line['deduct_variant'], $next);
@@ -390,19 +400,21 @@ final class SalesController
             if (!is_array($item)) {
                 continue;
             }
+            $variant = strtoupper(Validator::optionalText($item['variant'] ?? 'A', 'Variant', 10) ?: 'A');
+            if (!in_array($variant, ['A', 'B'], true)) {
+                throw new HttpException('Choose a valid selling unit.', 422, 'VALIDATION');
+            }
             $clean[] = [
                 'id' => Validator::integer($item['id'] ?? 0, 'Cart product'),
-                'variant' => in_array(strtoupper((string) ($item['variant'] ?? 'A')), ['A', 'B'], true)
-                    ? strtoupper((string) $item['variant'])
-                    : 'A',
+                'variant' => $variant,
                 'name' => Validator::text($item['name'] ?? '', 'Cart product name', 1, 190),
                 'category' => Validator::optionalText($item['category'] ?? '', 'Category', 60),
                 'image' => Validator::imageReference($item['image'] ?? '', 'Product image'),
-                'price' => Validator::number($item['price'] ?? 0, 'Price', 0),
-                'stock' => Validator::number($item['stock'] ?? 0, 'Stock', 0),
+                'price' => Validator::number($item['price'] ?? 0, 'Price', 0, 9999999999.99),
+                'stock' => Validator::quantity($item['stock'] ?? 0, 'Stock', 0, 999999999.999),
                 'unit' => Validator::text($item['unit'] ?? 'Units', 'Unit', 1, 40),
-                'sack_weight_kg' => Validator::number($item['sack_weight_kg'] ?? 0, 'Sack weight', 0),
-                'qty' => Validator::quantity($item['qty'] ?? 0, 'Quantity', 0.01),
+                'sack_weight_kg' => Validator::quantity($item['sack_weight_kg'] ?? 0, 'Sack weight', 0, 1000),
+                'qty' => Validator::quantity($item['qty'] ?? 0, 'Quantity', 0.01, 100000),
                 'key' => Validator::optionalText($item['key'] ?? '', 'Cart key', 60),
             ];
         }
@@ -411,17 +423,21 @@ final class SalesController
             throw new HttpException('Add at least one valid product before suspending the order.', 422, 'VALIDATION');
         }
 
-        $paymentMethod = (string) ($body['payment_method'] ?? 'Cash');
+        $paymentMethod = (array_key_exists('payment_method', $body) && $body['payment_method'] !== '' && $body['payment_method'] !== null)
+            ? Validator::text($body['payment_method'], 'Payment method', 1, 20)
+            : 'Cash';
         if (!in_array($paymentMethod, Validator::PAYMENT_METHODS, true)) {
-            $paymentMethod = 'Cash';
+            throw new HttpException('Please choose a valid payment method.', 422, 'VALIDATION');
         }
 
-        $orderType = (string) ($body['order_type'] ?? 'Walk-in');
+        $orderType = (array_key_exists('order_type', $body) && $body['order_type'] !== '' && $body['order_type'] !== null)
+            ? Validator::text($body['order_type'], 'Order type', 1, 20)
+            : 'Walk-in';
         if (!in_array($orderType, Validator::ORDER_TYPES, true)) {
-            $orderType = 'Walk-in';
+            throw new HttpException('Choose a valid order type.', 422, 'VALIDATION');
         }
 
-        $discount = Validator::number($body['discount'] ?? 0, 'Discount', 0);
+        $discount = Validator::number($body['discount'] ?? 0, 'Discount', 0, 9999999999.99);
         $tendered = Validator::optionalText($body['amount_tendered'] ?? '', 'Amount tendered', 40);
         $holdNo = Inventory::nextHoldNumber();
 
@@ -483,7 +499,7 @@ final class SalesController
     {
         $actor = Auth::requireRole(['admin', 'counter-staff']);
         $body = Http::body();
-        $status = trim((string) ($body['status'] ?? ''));
+        $status = Validator::text($body['status'] ?? '', 'Sale status', 1, 20);
 
         $stored = [
             'Completed' => 'completed',
@@ -666,7 +682,7 @@ final class SalesController
                 continue;
             }
             $productId = Validator::integer($item['product_id'] ?? 0, 'Product');
-            $variant = strtoupper(trim((string) ($item['variant'] ?? 'A')));
+            $variant = strtoupper(Validator::optionalText($item['variant'] ?? 'A', 'Selling unit', 10) ?: 'A');
             if (!in_array($variant, ['A', 'B'], true)) {
                 throw new HttpException('Choose a valid selling unit.', 422, 'VALIDATION');
             }

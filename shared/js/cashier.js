@@ -273,7 +273,7 @@
 
   function selectedWeight() {
     var amount = enteredAmount();
-    if (weightMode() !== "peso") return amount;
+    if (weightMode() !== "peso") return Cart.roundWeight(amount);
     var product = weightProductId ? Store.findProduct(weightProductId) : null;
     var price = product ? Number(product.price) : 0;
     return price > 0 ? Cart.roundWeight(amount / price) : 0;
@@ -301,8 +301,8 @@
     var isPeso = weightMode() === "peso";
     var input = $("weightInput");
     if (input) {
-      input.min = isPeso ? String(MIN_PESO_SALE) : "0.1";
-      input.step = isPeso ? "0.01" : "0.1";
+      input.min = isPeso ? String(MIN_PESO_SALE) : "0.01";
+      input.step = isPeso ? "0.01" : "0.001";
       input.value = isPeso ? "100" : "1.5";
     }
     if ($("weightInputLabel")) {
@@ -358,7 +358,7 @@
     }
 
     var valid =
-      weight > 0 &&
+      weight >= 0.01 &&
       (!isPeso || amount >= MIN_PESO_SALE) &&
       weight + existing <= available + 0.000001;
 
@@ -370,15 +370,17 @@
       error.textContent =
         isPeso && amount < MIN_PESO_SALE
           ? "Minimum sale amount is ₱" + MIN_PESO_SALE + "."
-          : weight + existing > available
-            ? "Only " +
-              Store.number(Math.max(0, Cart.roundWeight(available - existing))) +
-              " " +
-              Cart.unitLabel(product, available - existing) +
-              " can be added to this cart."
-            : isPeso
-              ? "Enter a peso amount greater than zero."
-              : "Enter a weight greater than zero.";
+          : weight > 0 && weight < 0.01
+            ? "Minimum weight is 0.01 kg."
+            : weight + existing > available
+              ? "Only " +
+                Store.number(Math.max(0, Cart.roundWeight(available - existing))) +
+                " " +
+                Cart.unitLabel(product, available - existing) +
+                " can be added to this cart."
+              : isPeso
+                ? "Enter a peso amount greater than zero."
+                : "Enter a weight greater than zero.";
       error.style.display = valid ? "none" : "block";
     }
     if (addButton) addButton.disabled = !valid;
@@ -497,6 +499,13 @@
         if (!card || card.getAttribute("aria-disabled") === "true") return;
         var product = Store.findProduct(card.getAttribute("data-product-id"));
         if (!product) return;
+        if (Store.expiryState(product).key === "expired") {
+          UI.toast(product.name + " has expired and cannot be sold.", {
+            type: "danger",
+            title: "Expired product",
+          });
+          return;
+        }
         if (Number(product.qty) <= 0) {
           if (linkedSackInfo(product)) {
             promptAndOpenSack(product, true);
@@ -526,6 +535,13 @@
       $("weightOpenSackBtn").addEventListener("click", function () {
         var product = weightProductId ? Store.findProduct(weightProductId) : null;
         if (!product) return;
+        if (Store.expiryState(product).key === "expired") {
+          UI.toast(product.name + " has expired and cannot be sold.", {
+            type: "danger",
+            title: "Expired product",
+          });
+          return;
+        }
         var reopenId = product.id;
         bootstrap.Modal.getOrCreateInstance($("weightModal")).hide();
         openSackModal.open(product, function () {

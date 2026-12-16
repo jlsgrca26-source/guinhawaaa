@@ -237,6 +237,13 @@
         if (!card || card.getAttribute("aria-disabled") === "true") return;
         var product = Store.findProduct(card.getAttribute("data-product-id"));
         if (!product) return;
+        if (Store.expiryState(product).key === "expired") {
+          UI.toast(product.name + " has expired and cannot be sold.", {
+            type: "danger",
+            title: "Expired product",
+          });
+          return;
+        }
         if (cart.availableForCart(product).max <= 0) {
           UI.toast(product.name + " is out of stock.", { type: "warning" });
           return;

@@ -23,8 +23,12 @@ final class AuthController
     public static function login(): never
     {
         $body = Http::body();
-        $identifier = trim((string) ($body['identifier'] ?? ''));
-        $password = (string) ($body['password'] ?? '');
+        $identifier = Validator::optionalText($body['identifier'] ?? '', 'Account', 190);
+        $rawPassword = $body['password'] ?? '';
+        if (!is_string($rawPassword)) {
+            throw new HttpException('Password must be text.', 422, 'VALIDATION');
+        }
+        $password = $rawPassword;
 
         $result = LoginService::authenticate($identifier, $password);
 
@@ -161,6 +165,11 @@ final class AuthController
         $user = Auth::requireUser(true);
         $body = Http::body();
 
+        foreach (['currentPassword', 'newPassword', 'confirmPassword'] as $field) {
+            if (array_key_exists($field, $body) && !is_string($body[$field])) {
+                throw new HttpException('Password fields must be text.', 422, 'VALIDATION');
+            }
+        }
         $mapped = AccountService::changeOwnPassword(
             $user,
             (string) ($body['currentPassword'] ?? ''),
@@ -176,7 +185,7 @@ final class AuthController
     public static function requestPasswordOtp(): never
     {
         $body = Http::body();
-        $email = (string) ($body['email'] ?? ($body['identifier'] ?? ''));
+        $email = Validator::optionalText($body['email'] ?? ($body['identifier'] ?? ''), 'Email address', 190);
         $result = RecoveryService::requestOtp(
             $email,
             (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
@@ -188,7 +197,7 @@ final class AuthController
     public static function verifyPasswordOtp(): never
     {
         $body = Http::body();
-        $result = RecoveryService::verifyOtp((string) ($body['code'] ?? ''));
+        $result = RecoveryService::verifyOtp(Validator::optionalText($body['code'] ?? '', 'Verification code', 20));
 
         if (!$result['ok']) {
             throw new HttpException((string) ($result['error'] ?? 'That code is invalid.'), 422, 'VALIDATION');
@@ -200,6 +209,11 @@ final class AuthController
     public static function completePasswordReset(): never
     {
         $body = Http::body();
+        foreach (['newPassword', 'confirmPassword'] as $field) {
+            if (array_key_exists($field, $body) && !is_string($body[$field])) {
+                throw new HttpException('Password fields must be text.', 422, 'VALIDATION');
+            }
+        }
         $result = RecoveryService::completeReset(
             (string) ($body['newPassword'] ?? ''),
             (string) ($body['confirmPassword'] ?? ($body['newPassword'] ?? '')),
@@ -222,8 +236,13 @@ final class AuthController
     public static function activateStaff(): never
     {
         $body = Http::body();
+        foreach (['newPassword', 'confirmPassword'] as $field) {
+            if (array_key_exists($field, $body) && !is_string($body[$field])) {
+                throw new HttpException('Password fields must be text.', 422, 'VALIDATION');
+            }
+        }
         $result = StaffActivationService::complete(
-            (string) ($body['token'] ?? ''),
+            Validator::optionalText($body['token'] ?? '', 'Activation token', 128),
             (string) ($body['newPassword'] ?? ''),
             (string) ($body['confirmPassword'] ?? ($body['newPassword'] ?? '')),
             (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
@@ -252,7 +271,7 @@ final class AuthController
     {
         $body = Http::body();
         $result = StaffRecoveryService::request(
-            (string) ($body['identifier'] ?? ''),
+            Validator::optionalText($body['identifier'] ?? '', 'Account', 190),
             (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
         );
 
@@ -263,8 +282,8 @@ final class AuthController
     {
         $body = Http::body();
         $result = StaffRecoveryService::verifyCode(
-            (string) ($body['identifier'] ?? ''),
-            (string) ($body['code'] ?? ''),
+            Validator::optionalText($body['identifier'] ?? '', 'Account', 190),
+            Validator::optionalText($body['code'] ?? '', 'Reset code', 40),
         );
 
         if (!$result['ok']) {
@@ -277,6 +296,11 @@ final class AuthController
     public static function completeStaffReset(): never
     {
         $body = Http::body();
+        foreach (['newPassword', 'confirmPassword'] as $field) {
+            if (array_key_exists($field, $body) && !is_string($body[$field])) {
+                throw new HttpException('Password fields must be text.', 422, 'VALIDATION');
+            }
+        }
         $result = StaffRecoveryService::completeReset(
             (string) ($body['newPassword'] ?? ''),
             (string) ($body['confirmPassword'] ?? ($body['newPassword'] ?? '')),

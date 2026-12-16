@@ -283,21 +283,35 @@
 
     lines.forEach(function (line) {
       var price = line.product ? line.product.price : 0;
-      var lineTotal = price * Math.max(0, line.qty);
-      subtotal += lineTotal;
+      var lineTotal = Math.round(price * Math.max(0, line.qty) * 100) / 100;
+      subtotal = Math.round((subtotal + lineTotal) * 100) / 100;
       line.row.querySelector(".sale-line__price").textContent = Store.money(lineTotal);
       var qtyInput = line.row.querySelector(".sale-qty");
       if (line.product) {
         qtyInput.max = String(line.product.qty);
-        qtyInput.step = line.product.sellByWeight ? "0.1" : "1";
-        qtyInput.min = line.product.sellByWeight ? "0.1" : "1";
+        qtyInput.step = line.product.sellByWeight ? "0.001" : "1";
+        qtyInput.min = line.product.sellByWeight ? "0.01" : "1";
       }
       var over = line.product && line.qty > line.product.qty;
       qtyInput.classList.toggle("is-invalid", !!over);
     });
 
     var discount = Math.max(0, Number($("saleDiscount").value) || 0);
-    var total = Math.max(0, subtotal - discount);
+    var total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
+    var isCash = $("salePayment").value === "Cash";
+    if ($("saleAmountTenderedWrap")) {
+      $("saleAmountTenderedWrap").classList.toggle("d-none", !isCash);
+    }
+    if ($("saleAmountTendered")) {
+      $("saleAmountTendered").required = isCash && total > 0;
+      var cashVal = Number($("saleAmountTendered").value);
+      var change = isFinite(cashVal) ? Math.round((cashVal - total) * 100) / 100 : 0;
+      if ($("saleChangeHint")) {
+        $("saleChangeHint").textContent = change < 0
+          ? "Short by " + Store.money(Math.abs(change))
+          : "Change: " + Store.money(change);
+      }
+    }
 
     $("saleSubtotal").textContent = Store.money(subtotal);
     $("saleTotal").textContent = Store.money(total);
@@ -328,6 +342,7 @@
     $("saleDiscount").value = 0;
     $("saleCustomer").value = "Walk-in Customer";
     $("salePayment").value = "Cash";
+    if ($("saleAmountTendered")) $("saleAmountTendered").value = "";
     $("saleNotes").value = "";
     $("saleError").classList.add("d-none");
 
@@ -362,13 +377,38 @@
     }
 
     var payment = $("salePayment").value;
+    var subtotal = lines.reduce(function (sum, line) {
+      var price = line.product ? line.product.price : 0;
+      return Math.round((sum + Math.round(price * Math.max(0, line.qty) * 100) / 100) * 100) / 100;
+    }, 0);
+    var discount = Math.max(0, Number($("saleDiscount").value) || 0);
+    if (discount > subtotal) {
+      UI.toast("Discount cannot be higher than the subtotal.", { type: "warning", title: "Invalid discount" });
+      return;
+    }
+    var amountDue = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
+    var rawTendered = $("saleAmountTendered") ? $("saleAmountTendered").value.trim() : "";
+    var amountTendered = payment === "Cash"
+      ? (rawTendered === "" ? (amountDue <= 0 ? 0 : NaN) : Number(rawTendered))
+      : amountDue;
+    if (payment === "Cash" && (!isFinite(amountTendered) || amountTendered < amountDue)) {
+      if ($("saleAmountTendered")) $("saleAmountTendered").classList.add("is-invalid");
+      UI.toast("Enter a cash amount received that is at least " + Store.money(amountDue) + ".", {
+        type: "warning",
+        title: "Insufficient cash",
+      });
+      return;
+    }
+    if ($("saleAmountTendered")) $("saleAmountTendered").classList.remove("is-invalid");
+
     var result = Store.addTransaction({
       customer: $("saleCustomer").value.trim() || "Walk-in Customer",
       cashierId: $("saleCashier").value,
       payment: payment,
-      discount: Math.max(0, Number($("saleDiscount").value) || 0),
+      discount: discount,
+      amountTendered: amountTendered,
       notes: $("saleNotes").value.trim(),
-      status: "Completed",
+      status: payment === "GCash" ? "Pending" : "Completed",
       items: lines.map(function (line) {
         return {
           productId: line.productId,
@@ -386,9 +426,12 @@
     bootstrap.Modal.getOrCreateInstance($("saleModal")).hide();
     renderAll();
     UI.refreshBadges();
+    var isPending = result.transaction.status === "Pending";
     UI.toast(
-      result.transaction.invoice + " recorded for " + Store.money(result.transaction.total) + ".",
-      { title: "Sale completed" }
+      result.transaction.invoice +
+        (isPending ? " recorded with payment pending for " : " recorded for ") +
+        Store.money(result.transaction.total) + ".",
+      { title: isPending ? "Pending sale saved" : "Sale completed" }
     );
 
     window.setTimeout(function () {
@@ -520,7 +563,7 @@
 
     var message =
       status === "Refunded"
-        ? "Mark " + txn.invoice + " as refunded? Stock is not restored automatically; adjust inventory separately if the goods come back."
+        ? "Mark " + txn.invoice + " as refunded? Deducted stock will be restored automatically and logged as a return adjustment."
         : "Confirm payment was received for " + txn.invoice + "? Stock was already deducted when the sale was recorded.";
 
     UI.confirm({
@@ -666,6 +709,8 @@
       addSaleLine(null);
     });
     on("saleDiscount", "input", updateTotals);
+    on("salePayment", "change", updateTotals);
+    on("saleAmountTendered", "input", updateTotals);
 
     $("transactionsBody").addEventListener("click", function (event) {
       var button = event.target.closest("[data-view]");

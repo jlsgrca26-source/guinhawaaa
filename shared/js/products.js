@@ -41,6 +41,7 @@
   };
 
   var editingId = null;
+  var modalSession = 0;
   var imageTouched = false;
   var uploadedImagePath = "";
   var uploadedImageFile = null;
@@ -251,8 +252,13 @@
   }
 
   function selectImage(file) {
-    var input = document.querySelector('#imagePicker input[value="' + file + '"]');
-    if (input) input.checked = true;
+    var inputs = document.querySelectorAll('#imagePicker input[name="productImage"]');
+    for (var i = 0; i < inputs.length; i += 1) {
+      if (inputs[i].value === String(file)) {
+        inputs[i].checked = true;
+        return;
+      }
+    }
   }
 
   function updateImagePreview(source) {
@@ -308,9 +314,11 @@
     if (!validImageFile(file)) return;
     previewImageFile(file);
     var button = $("uploadImageBtn");
+    var activeSession = modalSession;
     UI.busy(button, true, "Uploading…");
     Store.uploadImage(file).then(function (result) {
       UI.busy(button, false);
+      if (activeSession !== modalSession) return;
       if (!result.ok) {
         UI.toast(result.message, { type: "danger", title: "Upload failed" });
         return;
@@ -491,16 +499,16 @@
     }
     fields.classList.toggle("d-none", !toggle.checked);
     if (secondQtyEl && secondUnitEl) {
-      secondQtyEl.step = secondUnitEl.value === "kg" ? "0.1" : "1";
+      secondQtyEl.step = secondUnitEl.value === "kg" ? "0.001" : "1";
     }
   }
 
-  function syncUnitSteps() {
+  function syncUnitSteps(keepSecondUnit) {
     var isKg = $("productUnit").value === "kg";
     ["productQty", "productMinStock"].forEach(function (id) {
       var field = $(id);
       if (!field) return;
-      field.step = isKg ? "0.1" : "1";
+      field.step = isKg ? "0.001" : "1";
     });
     if ($("qtyHelp")) {
       $("qtyHelp").textContent = editingId
@@ -509,10 +517,11 @@
           ? "Opening stock in kilograms. Decimals are allowed."
           : "Opening stock for this new product.";
     }
-    syncDualUnitUI(false);
+    syncDualUnitUI(!!keepSecondUnit);
   }
 
   function openModal(productId) {
+    modalSession += 1;
     editingId = productId || null;
     imageTouched = false;
     uploadedImagePath = "";
@@ -554,12 +563,12 @@
       $("qtyHelp").textContent = "Stock is adjusted from Inventory so every movement is logged.";
       $("productSupplier").value = product.supplierId || "";
       $("productStatus").value = product.status || "Active";
-      $("productManufactured").value = product.manufacturedDate || "";
+      if ($("productManufactured")) $("productManufactured").value = product.manufacturedDate || "";
       $("productExpiry").value = product.expiry || "";
       $("productReceived").value = product.receivedDate || "";
       $("productDescription").value = product.description || "";
-      uploadedImagePath = product.image && /^\//.test(product.image) ? product.image : "";
-      selectImage(uploadedImagePath || "generic.svg");
+      uploadedImagePath = product.image && /^(?:https?:\/\/|\/|data:image\/(?:png|jpeg|jpg|webp);base64,)/i.test(product.image) ? product.image : "";
+      selectImage(uploadedImagePath || product.image || "generic.svg");
       updateImagePreview(uploadedImagePath || Store.productImage(product));
       imageTouched = true;
 
@@ -578,17 +587,18 @@
           $("productSecondQty").disabled = true;
         }
       }
-      syncUnitSteps();
+      syncUnitSteps(!!sibling);
       syncDualUnitUI(true);
     } else {
       $("productModalTitle").textContent = "Add product";
       $("productQty").value = 0;
       $("qtyHelp").textContent = "Opening stock for this new product.";
       $("productStatus").value = "Active";
+      if ($("productManufactured")) $("productManufactured").value = "";
       $("productReceived").value = "";
       selectImage("generic.svg");
       updateImagePreview(Store.url("shared/assets/products/generic.svg"));
-      syncUnitSteps();
+      syncUnitSteps(false);
     }
 
     bootstrap.Modal.getOrCreateInstance($("productModal")).show();
@@ -626,15 +636,33 @@
           type: "warning",
           title: "Invalid companion unit",
         });
-      } else if (!(sackWeight > 0)) {
+      } else if (!(sackWeight > 0) || sackWeight > 1000) {
         valid = false;
-        UI.toast("Enter the number of kilograms per sack (e.g. 50) so sacks can open into retail kg.", {
+        UI.toast("Enter the number of kilograms per sack (0.1 to 1000, e.g. 50) so sacks can open into retail kg.", {
           type: "warning",
-          title: "Missing kg per sack",
+          title: "Invalid kg per sack",
         });
       } else if (!(secondPrice >= 0)) {
         valid = false;
       }
+    }
+
+    var mfgDate = $("productManufactured") ? $("productManufactured").value : "";
+    var recvDate = $("productReceived") ? $("productReceived").value : "";
+    var expDate = $("productExpiry") ? $("productExpiry").value : "";
+    var today = Store.todayISO();
+    if (mfgDate && mfgDate > today) {
+      valid = false;
+      UI.toast("Manufacture date cannot be in the future.", { type: "warning", title: "Invalid date" });
+    } else if (mfgDate && recvDate && recvDate < mfgDate) {
+      valid = false;
+      UI.toast("Date item received cannot be earlier than the manufacture date.", { type: "warning", title: "Invalid date" });
+    } else if (mfgDate && expDate && expDate < mfgDate) {
+      valid = false;
+      UI.toast("Expiration date cannot be earlier than the manufacture date.", { type: "warning", title: "Invalid date" });
+    } else if (recvDate && expDate && expDate < recvDate) {
+      valid = false;
+      UI.toast("Expiration date cannot be earlier than the date received.", { type: "warning", title: "Invalid date" });
     }
 
     form.classList.add("was-validated");
@@ -681,7 +709,7 @@
       sackWeightKg: hasDual && $("productSackWeight") ? Math.max(0, Number($("productSackWeight").value) || 0) : undefined,
       supplierId: $("productSupplier").value,
       status: $("productStatus").value,
-      manufacturedDate: $("productManufactured").value || "",
+      manufacturedDate: $("productManufactured") ? $("productManufactured").value || "" : "",
       expiry: $("productExpiry").value || "",
       receivedDate: $("productReceived").value || "",
       sellByWeight: isKg,
@@ -698,11 +726,17 @@
     var button = $("saveProductBtn");
     var fileInput = $("productImageFile");
     var file = fileInput && fileInput.files && fileInput.files[0];
+    var targetEditingId = editingId;
+    var activeSession = modalSession;
 
     if (file && uploadedImageFile !== file) {
       if (!validImageFile(file)) return;
       UI.busy(button, true, "Uploading image…");
       Store.uploadImage(file).then(function (upload) {
+        if (activeSession !== modalSession) {
+          UI.busy(button, false);
+          return;
+        }
         if (!upload.ok) {
           UI.busy(button, false);
           UI.toast(upload.message, { type: "danger", title: "Upload failed" });
@@ -711,17 +745,17 @@
         uploadedImagePath = upload.path;
         uploadedImageFile = file;
         values.image = upload.path;
-        saveProductValues(values, button);
+        saveProductValues(values, button, targetEditingId);
       });
       return;
     }
 
-    saveProductValues(values, button);
+    saveProductValues(values, button, targetEditingId);
   }
 
-  function saveProductValues(values, button) {
+  function saveProductValues(values, button, targetEditingId) {
     UI.busy(button, true, "Saving product…");
-    var result = Store.saveProduct(values, editingId);
+    var result = Store.saveProduct(values, targetEditingId);
     UI.busy(button, false);
 
     if (!result.ok) {
@@ -729,7 +763,7 @@
       return;
     }
 
-    if (editingId) {
+    if (targetEditingId) {
       UI.toast(values.name + " was updated.", { title: "Product saved" });
     } else {
       UI.toast(values.name + " was added to the catalog.", { title: "Product created" });
@@ -927,8 +961,13 @@
     });
 
     $("productModal").addEventListener("hidden.bs.modal", function () {
+      modalSession += 1;
       editingId = null;
       $("productForm").classList.remove("was-validated");
+      if ($("productSku")) {
+        $("productSku").setCustomValidity("");
+        $("productSku").classList.remove("is-invalid");
+      }
       if (previewObjectUrl) {
         URL.revokeObjectURL(previewObjectUrl);
         previewObjectUrl = "";

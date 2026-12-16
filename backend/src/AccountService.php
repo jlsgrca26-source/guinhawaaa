@@ -195,7 +195,7 @@ final class AccountService
         $password = Validator::password($input['password'] ?? '', 'Default password');
         $status = Validator::status($input['status'] ?? 'active');
         if ($status === 'pending') {
-            $status = 'active';
+            throw new HttpException('New staff accounts must be created as Active or Inactive.', 422, 'VALIDATION');
         }
 
         $requestedUsername = trim((string) ($input['username'] ?? ''));

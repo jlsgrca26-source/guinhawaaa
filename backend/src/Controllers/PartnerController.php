@@ -24,7 +24,7 @@ final class PartnerController
         $actor = Auth::requireRole(['admin', 'inventory-staff']);
         $body = Http::body();
         $name = Validator::text($body['name'] ?? '', 'Supplier name', 1, 160);
-        $contact = Validator::text($body['contact'] ?? '', 'Contact number', 1, 60);
+        $contact = Validator::contact($body['contact'] ?? '', true) ?? '';
         $email = Validator::email($body['email'] ?? '');
         $address = Validator::optionalText($body['address'] ?? '', 'Address', 255);
 
@@ -50,7 +50,7 @@ final class PartnerController
         }
 
         $name = Validator::text($body['name'] ?? '', 'Supplier name', 1, 160);
-        $contact = Validator::text($body['contact'] ?? '', 'Contact number', 1, 60);
+        $contact = Validator::contact($body['contact'] ?? '', true) ?? '';
         $email = Validator::email($body['email'] ?? '');
         $address = Validator::optionalText($body['address'] ?? '', 'Address', 255);
 
@@ -105,7 +105,7 @@ final class PartnerController
         $actor = Auth::requireAdmin();
         $body = Http::body();
         $name = Validator::text($body['name'] ?? '', 'Customer name', 1, 160);
-        $contact = Validator::text($body['contact'] ?? '', 'Contact number', 1, 60);
+        $contact = Validator::contact($body['contact'] ?? '', true) ?? '';
         $email = Validator::email($body['email'] ?? '');
         $address = Validator::optionalText($body['address'] ?? '', 'Address', 255);
 
@@ -129,7 +129,7 @@ final class PartnerController
         }
 
         $name = Validator::text($body['name'] ?? $customer['name'], 'Customer name', 1, 160);
-        $contact = Validator::text($body['contact'] ?? $customer['contact'], 'Contact number', 1, 60);
+        $contact = Validator::contact($body['contact'] ?? $customer['contact'], true) ?? '';
         $email = Validator::email($body['email'] ?? $customer['email']);
         $address = Validator::optionalText($body['address'] ?? $customer['address'], 'Address', 255);
 

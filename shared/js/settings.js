@@ -1802,6 +1802,7 @@
       var deltaY = event.clientY - avatarCropDrag.y;
       if (avatarCropDrag.type === "resize") {
         var metrics = avatarCropMetrics();
+        if (!metrics) return;
         var maxSize = Math.min(
           metrics.size,
           metrics.width,

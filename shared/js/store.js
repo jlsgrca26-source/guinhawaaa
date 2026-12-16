@@ -72,6 +72,7 @@
     cans: "can", can: "can",
     pouches: "pouch", pouch: "pouch",
     tablets: "tablet", tablet: "tablet",
+    liters: "liter", liter: "liter",
     units: "unit", unit: "unit",
   };
 
@@ -79,6 +80,7 @@
     kg: "Kilograms", sack: "Sacks", bag: "Bags", piece: "Pieces",
     tray: "Trays", head: "Heads", bottle: "Bottles", pack: "Packs",
     box: "Boxes", can: "Cans", pouch: "Pouches", tablet: "Tablets",
+    liter: "Liters",
     unit: "Units",
   };
 
@@ -502,7 +504,7 @@
   }
 
   function mapSale(sale) {
-    var businessDate = toISO(sale.date);
+    var businessDate = toISO(sale.sale_date || sale.date);
     var recordedAt = toISO(sale.created_at, true);
     var recordedTime = recordedAt.match(/T\d{2}:\d{2}/) ? recordedAt.slice(10) : "";
 
@@ -515,7 +517,10 @@
       // use the audit timestamp for the time the transaction was recorded.
       date: businessDate && recordedTime
         ? businessDate + recordedTime
-        : toISO(sale.date, true) || recordedAt,
+        : businessDate
+          ? businessDate + "T00:00:00"
+          : recordedAt,
+      createdAt: recordedAt,
       customer: sale.customer || "Walk-in Customer",
       customerPhone: sale.customer_phone || "",
       orderType: sale.order_type || "Walk-in",
@@ -1108,9 +1113,17 @@
     return text;
   }
 
+  function isSafeImageUrl(value) {
+    if (!value || /[\x00-\x1f\x7f"'<>\\\s]/.test(value)) return false;
+    if (/^https?:\/\//i.test(value)) return true;
+    return value.charAt(0) === "/" && value.charAt(1) !== "/";
+  }
+
   function productImage(product) {
     var value = normalizeLegacyAssetUrl(product && product.image ? product.image : "");
-    if (/^https?:\/\//i.test(value) || value.charAt(0) === "/") return value;
+    if (isSafeImageUrl(value) || /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(value)) {
+      return value;
+    }
     var file = value && DEMO_IMAGES.indexOf(value) !== -1 ? value : "generic.svg";
     return appUrl("shared/assets/products/" + file);
   }
@@ -1118,7 +1131,9 @@
   function imageReference(value) {
     var text = normalizeLegacyAssetUrl(value);
     if (!text) return "";
-    if (/^https?:\/\//i.test(text) || text.charAt(0) === "/") return text;
+    if (isSafeImageUrl(text) || /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(text)) {
+      return text;
+    }
     if (DEMO_IMAGES.indexOf(text) !== -1) {
       return appUrl("shared/assets/products/" + text);
     }
@@ -1460,7 +1475,7 @@
     return {
       ok: true,
       message:
-        Store.number(qty) +
+        number(qty) +
         " " +
         unit +
         " " +
@@ -1500,7 +1515,7 @@
       // New sales never submit an order type. The API defaults to Walk-in so
       // historic transactions and receipts keep their recorded value.
       discount: Number(payload.discount) || 0,
-      transaction_id: "WEB-" + uid("txn").toUpperCase(),
+      transaction_id: payload.transactionId || "WEB-" + uid("txn").toUpperCase(),
       amount_tendered: payload.amountTendered,
     };
 
@@ -1525,12 +1540,21 @@
     var numericId = product ? product.productId : Number(productIdOrFlatId) || 0;
     if (!numericId) return { ok: false, message: "Product not found." };
 
+    var parsedQty = Number(quantity);
+    if (!Number.isFinite(parsedQty) || parsedQty < 1 || Math.floor(parsedQty) !== parsedQty || parsedQty > 1000) {
+      return { ok: false, message: "Enter a whole number of sacks between 1 and 1000." };
+    }
+
     var body = {
       product_id: numericId,
-      quantity: Math.max(1, Math.floor(Number(quantity) || 1)),
+      quantity: parsedQty,
     };
-    if (kgPerSack !== undefined && kgPerSack !== null && Number(kgPerSack) > 0) {
-      body.kg_per_sack = roundQty(Number(kgPerSack));
+    if (kgPerSack !== undefined && kgPerSack !== null && kgPerSack !== "") {
+      var parsedWeight = Number(kgPerSack);
+      if (!Number.isFinite(parsedWeight) || parsedWeight < 0.1 || parsedWeight > 1000) {
+        return { ok: false, message: "Kg per sack must be between 0.1 and 1000." };
+      }
+      body.kg_per_sack = roundQty(parsedWeight);
     }
 
     var result = api("POST", "/stock/open-sack", body);
@@ -1815,7 +1839,11 @@
       handleUnauthorized(result);
       return { ok: false, message: result.message };
     }
-    return result.data.result || { ok: true };
+    var payload = result.data && result.data.result;
+    if (payload && typeof payload === "object") {
+      return Object.assign({ ok: true }, payload);
+    }
+    return { ok: true };
   }
 
   function verifyAccountEmail(code) {
@@ -2052,7 +2080,11 @@
       body: form,
     })
       .then(function (response) {
-        return response.json().then(function (payload) {
+        return response.json().catch(function () { return {}; }).then(function (payload) {
+          if (response.status === 401) {
+            handleUnauthorized({ status: 401, data: payload || {} });
+            return { ok: false, message: (payload && payload.error) || "Session expired." };
+          }
           if (response.status < 200 || response.status >= 300) {
             return { ok: false, message: (payload && payload.error) || "Upload failed." };
           }

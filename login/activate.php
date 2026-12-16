@@ -6,8 +6,9 @@ require __DIR__ . '/../backend/bootstrap.php';
 \Guinhawa\Web::boot($config);
 header_remove('Content-Security-Policy');
 
+$signedInUser = \Guinhawa\Auth::user();
 $token = isset($_GET['token']) ? trim((string) $_GET['token']) : '';
-$activation = \Guinhawa\StaffActivationService::describe($token);
+$activation = $signedInUser ? ['state' => 'signed_in', 'employee' => null] : \Guinhawa\StaffActivationService::describe($token);
 $state = (string) ($activation['state'] ?? 'invalid');
 $employee = $activation['employee'] ?? null;
 
@@ -24,7 +25,11 @@ $stateTitle = 'Activate your account';
 $stateMessage = 'Choose a password to finish setting up your Guinhawa staff account.';
 $stateTone = 'info';
 
-if ($state === 'invalid') {
+if ($state === 'signed_in') {
+    $stateTitle = 'Sign out first';
+    $stateMessage = 'You are currently signed in to another account. Sign out before opening a staff activation link.';
+    $stateTone = 'info';
+} elseif ($state === 'invalid') {
     $stateTitle = 'Activation link not valid';
     $stateMessage = 'This link is invalid or has been replaced by a newer one. Ask your Administrator to resend the activation email.';
     $stateTone = 'error';
@@ -231,7 +236,7 @@ $safeToken = htmlspecialchars($token, ENT_QUOTES, 'UTF-8');
   </main>
 
   <?php if ($state === 'valid'): ?>
-    <script src="../shared/js/store.js?v=sales-split-20261201-1" defer></script>
+    <script src="../shared/js/store.js?v=20261216-1" defer></script>
     <script src="js/activate.js" defer></script>
   <?php endif; ?>
 </body>

@@ -589,7 +589,15 @@
   function renderRecentTransactions() {
     var tbody = $("recentTransactionsBody");
     if (!tbody) return;
-    var rows = Store.data.transactions.slice(0, 5);
+    var rows = Store.data.transactions
+      .slice()
+      .sort(function (a, b) {
+        var aKey = String(a.date || a.createdAt || "");
+        var bKey = String(b.date || b.createdAt || "");
+        if (bKey !== aKey) return bKey > aKey ? 1 : -1;
+        return (Number(b.saleId) || 0) - (Number(a.saleId) || 0);
+      })
+      .slice(0, 5);
 
     if (!rows.length) {
       tbody.innerHTML = UI.emptyRow(
@@ -612,7 +620,7 @@
           UI.escape(txn.invoice) +
           "</a>" +
           '<span class="cell-sub">' +
-          Store.formatDateTime(txn.date) +
+          UI.escape(Store.formatDateTime(txn.date)) +
           "</span>" +
           "</td>" +
           '<td class="text-truncate" style="max-width:180px">' +

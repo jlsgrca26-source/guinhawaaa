@@ -281,8 +281,8 @@
               </div>
               <div class="col-6">
                 <label class="form-label" for="stockInQty">Quantity received <span class="req">*</span></label>
-                <input class="form-control" id="stockInQty" type="number" min="1" step="1" value="1" required>
-                <div class="invalid-feedback">Enter a quantity of at least 1.</div>
+                <input class="form-control" id="stockInQty" type="number" min="0.01" max="999999999.999" step="0.001" value="1" required>
+                <div class="invalid-feedback">Enter a valid quantity (at least 0.01 for kg, 1 for whole units).</div>
               </div>
               <div class="col-6">
                 <label class="form-label" for="stockInSupplier">Supplier</label>
@@ -349,8 +349,8 @@
               </div>
               <div class="col-6">
                 <label class="form-label" for="stockOutQty">Quantity removed <span class="req">*</span></label>
-                <input class="form-control" id="stockOutQty" type="number" min="1" step="1" value="1" required>
-                <div class="invalid-feedback">Enter a quantity of at least 1.</div>
+                <input class="form-control" id="stockOutQty" type="number" min="0.01" max="999999999.999" step="0.001" value="1" required>
+                <div class="invalid-feedback">Enter a valid quantity (at least 0.01 for kg, 1 for whole units).</div>
               </div>
               <div class="col-6">
                 <label class="form-label" for="stockOutReason">Reason <span class="req">*</span></label>
@@ -385,10 +385,10 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-dates-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/inventory.js?v=product-dates-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/inventory.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/history.js?v=admin-polish-20261201-5')) ?>" defer></script>
 </body>
 </html>

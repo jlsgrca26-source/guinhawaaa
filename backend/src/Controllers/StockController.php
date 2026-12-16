@@ -37,7 +37,7 @@ final class StockController
         $count = isset($body['quantity']) ? Validator::integer($body['quantity'], 'Sacks to open', 1, 1000) : 1;
         $kgPerSack = null;
         if (isset($body['kg_per_sack']) && $body['kg_per_sack'] !== '' && $body['kg_per_sack'] !== null) {
-            $kgPerSack = Validator::number($body['kg_per_sack'], 'Kg per sack', 0.1, 1000);
+            $kgPerSack = Validator::quantity($body['kg_per_sack'], 'Kg per sack', 0.1, 1000);
         }
 
         $opened = Database::transaction(static function () use ($productId, $count, $actor, $kgPerSack): array {
@@ -56,12 +56,16 @@ final class StockController
         $body = Http::body();
 
         $productId = Validator::integer($body['product_id'] ?? 0, 'Product');
-        $quantity = Validator::quantity($body['quantity'] ?? 0, 'Quantity', 0.01);
-        $reason = trim((string) ($body['reason'] ?? 'Customer Order'));
+        $quantity = Validator::quantity($body['quantity'] ?? 0, 'Quantity', 0.01, 999999999.999);
+        $reason = Validator::optionalText($body['reason'] ?? 'Customer Order', 'Stock-out reason', 60) ?: 'Customer Order';
         if (!in_array($reason, Validator::STOCK_OUT_REASONS, true)) {
             throw new HttpException('Choose a valid stock-out reason.', 422, 'VALIDATION');
         }
-        $variantKey = Inventory::resolveVariantKey($productId, (string) ($body['variant'] ?? ''), (string) ($body['movement_unit'] ?? ''));
+        $variantKey = Inventory::resolveVariantKey(
+            $productId,
+            Validator::optionalText($body['variant'] ?? '', 'Variant', 10),
+            Validator::optionalText($body['movement_unit'] ?? '', 'Unit', 40),
+        );
         $customer = Validator::optionalText($body['customer'] ?? '', 'Customer', 160);
         $remarks = Validator::optionalText($body['remarks'] ?? '', 'Remarks', 500);
         $reference = strtoupper(Validator::optionalText($body['reference'] ?? '', 'Reference number', 40));
@@ -136,11 +140,15 @@ final class StockController
     private static function inbound(array $body, array $actor, bool $isDelivery): void
     {
         $productId = Validator::integer($body['product_id'] ?? 0, 'Product');
-        $quantity = Validator::quantity($body['quantity'] ?? 0, 'Quantity', 0.01);
-        $variantKey = Inventory::resolveVariantKey($productId, (string) ($body['variant'] ?? ''), (string) ($body['movement_unit'] ?? ''));
+        $quantity = Validator::quantity($body['quantity'] ?? 0, 'Quantity', 0.01, 999999999.999);
+        $variantKey = Inventory::resolveVariantKey(
+            $productId,
+            Validator::optionalText($body['variant'] ?? '', 'Variant', 10),
+            Validator::optionalText($body['movement_unit'] ?? '', 'Unit', 40),
+        );
         $remarks = Validator::optionalText($body['remarks'] ?? '', 'Remarks', 500);
         $reference = strtoupper(Validator::optionalText($body['reference'] ?? '', 'Reference number', 40));
-        $supplierCode = trim((string) ($body['supplier_id'] ?? ''));
+        $supplierCode = Validator::optionalText($body['supplier_id'] ?? '', 'Supplier ID', 40);
         $supplierName = Validator::optionalText($body['supplier'] ?? '', 'Supplier', 160);
         $expirationDate = Validator::date($body['expiration_date'] ?? '', 'Expiration date');
         $receivedDate = Validator::date($body['received_date'] ?? '', 'Date received') ?: date('Y-m-d');

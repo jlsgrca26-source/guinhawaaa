@@ -65,7 +65,7 @@ final class Http
             throw new HttpException('The request body is not valid JSON.', 400, 'INVALID_JSON');
         }
 
-        if (!is_array($decoded)) {
+        if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
             throw new HttpException('The request body must be a JSON object.', 400, 'INVALID_JSON');
         }
 

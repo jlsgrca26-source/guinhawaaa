@@ -25,7 +25,6 @@ final class SettingsController
         $textFields = [
             'store_name' => ['Store name', 160],
             'owner' => ['Store owner', 160],
-            'email' => ['Email address', 190],
             'phone' => ['Phone number', 60],
             'address' => ['Address', 255],
             'business_hours' => ['Business hours', 160],
@@ -38,14 +37,22 @@ final class SettingsController
                 $params[] = Validator::optionalText($body[$field], $label, $max);
             }
         }
+        if (array_key_exists('email', $body)) {
+            $fields[] = 'email = ?';
+            $params[] = Validator::email($body['email'], false) ?? '';
+        }
 
         if (array_key_exists('low_stock_threshold', $body)) {
             $fields[] = 'low_stock_threshold = ?';
-            $params[] = Validator::integer($body['low_stock_threshold'], 'Low stock threshold', 1);
+            $params[] = Validator::integer($body['low_stock_threshold'], 'Low stock threshold', 1, 1000000);
         }
         if (array_key_exists('currency', $body)) {
+            $currency = Validator::text($body['currency'], 'Currency', 1, 10);
+            if (!in_array($currency, ['PHP', 'USD'], true)) {
+                throw new \Guinhawa\HttpException('Currency must be PHP or USD.', 422, 'VALIDATION');
+            }
             $fields[] = 'currency = ?';
-            $params[] = in_array($body['currency'], ['PHP', 'USD'], true) ? $body['currency'] : 'PHP';
+            $params[] = $currency;
         }
         if (array_key_exists('date_format', $body)) {
             $fields[] = 'date_format = ?';

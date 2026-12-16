@@ -184,13 +184,19 @@
                   <option value="piece">Piece</option>
                   <option value="kg">Kilogram</option>
                   <option value="bag">Bag</option>
+                  <option value="box">Box</option>
+                  <option value="can">Can</option>
+                  <option value="pouch">Pouch</option>
+                  <option value="tablet">Tablet</option>
+                  <option value="liter">Liter</option>
+                  <option value="unit">Unit</option>
                 </select>
               </div>
               <div class="col-md-6">
                 <label class="form-label" for="productCost">Cost per unit <span class="req">*</span></label>
                 <div class="input-group">
                   <span class="input-group-text">&#8369;</span>
-                  <input class="form-control" id="productCost" type="number" min="0" step="0.01" placeholder="0.00" required>
+                  <input class="form-control" id="productCost" type="number" min="0" max="9999999999.99" step="0.01" placeholder="0.00" required>
                 </div>
                 <div class="invalid-feedback">Enter the supplier cost.</div>
               </div>
@@ -198,7 +204,7 @@
                 <label class="form-label" for="productPrice">Selling price <span class="req">*</span></label>
                 <div class="input-group">
                   <span class="input-group-text">&#8369;</span>
-                  <input class="form-control" id="productPrice" type="number" min="0" step="0.01" placeholder="0.00" required>
+                  <input class="form-control" id="productPrice" type="number" min="0" max="9999999999.99" step="0.01" placeholder="0.00" required>
                 </div>
                 <div class="invalid-feedback">Enter the selling price.</div>
               </div>
@@ -232,13 +238,13 @@
                     </div>
                     <div class="col-md-3">
                       <label class="form-label" for="productSackWeight">Kg per sack</label>
-                      <input class="form-control" id="productSackWeight" type="number" min="0" step="0.1" placeholder="e.g. 50">
+                      <input class="form-control" id="productSackWeight" type="number" min="0" max="1000" step="0.001" placeholder="e.g. 50">
                     </div>
                     <div class="col-md-3">
                       <label class="form-label" for="productSecondPrice">Companion price</label>
                       <div class="input-group">
                         <span class="input-group-text">&#8369;</span>
-                        <input class="form-control" id="productSecondPrice" type="number" min="0" step="0.01" placeholder="0.00">
+                        <input class="form-control" id="productSecondPrice" type="number" min="0" max="9999999999.99" step="0.01" placeholder="0.00">
                       </div>
                     </div>
                     <div class="col-md-3">
@@ -331,9 +337,9 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/bootstrap5/js/bootstrap.bundle.min.js')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=product-row-image-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=product-image-viewer-20261202-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/products.js?v=20261216-1')) ?>" defer></script>
 </body>
 </html>

@@ -29,15 +29,24 @@ final class ProductController
         $name = Validator::text($body['name'] ?? '', 'Product name', 1, 190);
         $category = Validator::category($body['category'] ?? '');
         $variants = self::variantsFrom($body, null, true);
-        $minimum = Validator::number($body['minimum'] ?? 0, 'Minimum stock', 0);
-        $cost = Validator::number($body['cost'] ?? 0, 'Unit cost', 0);
-        $sackWeight = Validator::number($body['sack_weight_kg'] ?? 0, 'Sack weight', 0, 100000);
+        $minimum = Validator::quantity($body['minimum'] ?? 0, 'Minimum stock', 0, 999999999.999);
+        $cost = Validator::number($body['cost'] ?? 0, 'Unit cost', 0, 9999999999.99);
+        $sackWeight = Validator::quantity($body['sack_weight_kg'] ?? 0, 'Sack weight', 0, 1000);
         $image = Validator::imageReference($body['image'] ?? '', 'Product image');
         $manufacturedDate = Validator::date($body['manufactured_date'] ?? '', 'Manufacture date');
         $receivedDate = Validator::date($body['received_date'] ?? '', 'Date item received');
         $expirationDate = Validator::date($body['expiration_date'] ?? '', 'Expiration date');
+        Validator::productDateOrder($manufacturedDate, $receivedDate, $expirationDate);
+        $batchNo = Validator::optionalText($body['batch_no'] ?? '', 'Batch number', 60) ?: 'INITIAL';
+        $review = 'Listed';
+        if (array_key_exists('review', $body) && $body['review'] !== '' && $body['review'] !== null) {
+            $review = Validator::text($body['review'], 'Review status', 1, 20);
+            if (!in_array($review, ['Listed', 'Verify'], true)) {
+                throw new HttpException('Review status must be Listed or Verify.', 422, 'VALIDATION');
+            }
+        }
 
-        $productId = Database::transaction(function () use ($actor, $body, $name, $category, $variants, $minimum, $cost, $sackWeight, $image, $manufacturedDate, $receivedDate, $expirationDate): int {
+        $productId = Database::transaction(function () use ($actor, $body, $name, $category, $variants, $minimum, $cost, $sackWeight, $image, $manufacturedDate, $receivedDate, $expirationDate, $batchNo, $review): int {
             $nextIdRow = Database::fetchOne('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM ' . Schema::t('products'));
             $nextId = (int) $nextIdRow['next_id'];
             $sku = Validator::optionalText($body['sku'] ?? '', 'SKU', 40);
@@ -69,10 +78,10 @@ final class ProductController
                     $receivedDate,
                     Validator::optionalText($body['supplier'] ?? '', 'Supplier', 160),
                     $image,
-                    ($body['review'] ?? 'Listed') === 'Verify' ? 'Verify' : 'Listed',
+                    $review,
                     Validator::optionalText($body['notes'] ?? '', 'Notes', 5000),
                     Validator::optionalText($body['source'] ?? '', 'Source', 160) ?: 'Manual entry',
-                    isset($body['sheet_row']) && $body['sheet_row'] !== '' ? Validator::integer($body['sheet_row'], 'Sheet row', 1) : null,
+                    isset($body['sheet_row']) && $body['sheet_row'] !== '' ? Validator::integer($body['sheet_row'], 'Sheet row', 1, 2147483647) : null,
                     $total <= 0 ? 1 : 0,
                 ],
             );
@@ -106,7 +115,7 @@ final class ProductController
                         Validator::optionalText($body['supplier'] ?? '', 'Supplier', 160),
                         $reference,
                         $movementId,
-                        (string) ($body['batch_no'] ?? 'INITIAL'),
+                        $batchNo,
                     );
                 }
             }
@@ -139,13 +148,13 @@ final class ProductController
         $variants = self::variantsFrom($body, $existingVariants, false);
 
         $minimum = array_key_exists('minimum', $body)
-            ? Validator::number($body['minimum'], 'Minimum stock', 0)
+            ? Validator::quantity($body['minimum'], 'Minimum stock', 0, 999999999.999)
             : (float) $product['minimum'];
         $cost = array_key_exists('cost', $body)
-            ? Validator::number($body['cost'], 'Unit cost', 0)
+            ? Validator::number($body['cost'], 'Unit cost', 0, 9999999999.99)
             : (float) ($product['cost'] ?? 0);
         $sackWeight = array_key_exists('sack_weight_kg', $body)
-            ? Validator::number($body['sack_weight_kg'], 'Sack weight', 0, 100000)
+            ? Validator::quantity($body['sack_weight_kg'], 'Sack weight', 0, 1000)
             : (float) ($product['sack_weight_kg'] ?? 0);
         $image = array_key_exists('image', $body)
             ? Validator::imageReference($body['image'], 'Product image')
@@ -208,27 +217,46 @@ final class ProductController
                     $params[] = Validator::optionalText($body[$field], $label, $max);
                 }
             }
+            $hasDateUpdate = array_key_exists('expiration_date', $body)
+                || array_key_exists('manufactured_date', $body)
+                || array_key_exists('received_date', $body);
+            $nextExpiration = array_key_exists('expiration_date', $body)
+                ? Validator::date($body['expiration_date'], 'Expiration date')
+                : ($product['expiration_date'] ?: null);
+            $nextManufactured = array_key_exists('manufactured_date', $body)
+                ? Validator::date($body['manufactured_date'], 'Manufacture date')
+                : ($product['manufactured_date'] ?: null);
+            $nextReceived = array_key_exists('received_date', $body)
+                ? Validator::date($body['received_date'], 'Date item received')
+                : ($product['received_date'] ?: null);
+            if ($hasDateUpdate) {
+                Validator::productDateOrder($nextManufactured, $nextReceived, $nextExpiration);
+            }
             if (array_key_exists('expiration_date', $body)) {
                 $fields[] = 'expiration_date = ?';
-                $params[] = Validator::date($body['expiration_date'], 'Expiration date');
+                $params[] = $nextExpiration;
             }
             if (array_key_exists('manufactured_date', $body)) {
                 $fields[] = 'manufactured_date = ?';
-                $params[] = Validator::date($body['manufactured_date'], 'Manufacture date');
+                $params[] = $nextManufactured;
             }
             if (array_key_exists('received_date', $body)) {
                 $fields[] = 'received_date = ?';
-                $params[] = Validator::date($body['received_date'], 'Date item received');
+                $params[] = $nextReceived;
             }
             if (array_key_exists('review', $body)) {
+                $review = Validator::text($body['review'], 'Review status', 1, 20);
+                if (!in_array($review, ['Listed', 'Verify'], true)) {
+                    throw new HttpException('Review status must be Listed or Verify.', 422, 'VALIDATION');
+                }
                 $fields[] = 'review = ?';
-                $params[] = $body['review'] === 'Verify' ? 'Verify' : 'Listed';
+                $params[] = $review;
             }
             if (array_key_exists('sheet_row', $body)) {
                 $fields[] = 'sheet_row = ?';
                 $params[] = $body['sheet_row'] === '' || $body['sheet_row'] === null
                     ? null
-                    : Validator::integer($body['sheet_row'], 'Sheet row', 1);
+                    : Validator::integer($body['sheet_row'], 'Sheet row', 1, 2147483647);
             }
             if ($total > 0) {
                 $fields[] = 'awaiting_stock = 0';
@@ -327,7 +355,7 @@ final class ProductController
             Http::error($errors[$file['error']] ?? 'The image could not be uploaded.', 422, 'VALIDATION');
         }
         if ($file['size'] <= 0 || $file['size'] > 2 * 1024 * 1024) {
-            Http::error('Images must be between 1 KB and 2 MB.', 422, 'VALIDATION');
+            Http::error('Images must be non-empty and 2 MB or smaller.', 422, 'VALIDATION');
         }
         if (!is_uploaded_file($file['tmp_name'])) {
             Http::error('Invalid upload request.', 400, 'BAD_REQUEST');
@@ -489,9 +517,9 @@ final class ProductController
                 'label' => $key === 'A' ? 'Price A' : 'Price B',
                 'unit' => $unit,
                 'unit_raw' => Validator::optionalText($variant['unit_raw'] ?? '', 'Unit note', 80),
-                'price' => Validator::number($variant['price'] ?? 0, 'Price ' . $key, 0),
-                'stock' => Validator::number($variant['stock'] ?? 0, 'Stock ' . $key, 0),
-                'minimum' => Validator::number($variant['minimum'] ?? 0, 'Minimum stock', 0),
+                'price' => Validator::number($variant['price'] ?? 0, 'Price ' . $key, 0, 9999999999.99),
+                'stock' => Validator::quantity($variant['stock'] ?? 0, 'Stock ' . $key, 0, 999999999.999),
+                'minimum' => Validator::quantity($variant['minimum'] ?? 0, 'Minimum stock', 0, 999999999.999),
                 'assumed' => (bool) ($variant['assumed'] ?? false),
                 'unit_verified' => $verified,
             ];

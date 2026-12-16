@@ -210,7 +210,7 @@ final class StateRepository
                     order_date AS sale_date, created_at
              FROM ' . Schema::t('orders') . '
              WHERE source = "sales"
-             ORDER BY order_date DESC, id DESC',
+             ORDER BY order_date DESC, created_at DESC, id DESC',
         );
         if (!$rows) {
             return [];
@@ -254,6 +254,7 @@ final class StateRepository
             'staff_id' => $row['staff_id'],
             'transaction_id' => $row['transaction_id'] ?? '',
             'date' => self::dateLabel($row['sale_date']),
+            'sale_date' => self::isoDate($row['sale_date']),
             'created_at' => str_replace('T', ' ', (string) $row['created_at']),
             'items' => $itemsBySale[(int) $row['id']] ?? [],
         ], $rows);

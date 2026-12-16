@@ -23,7 +23,15 @@
   }
 
   function render(analytics) {
-    if (!analytics) return;
+    if (!analytics) {
+      $("posAnalyticsStats").innerHTML =
+        '<div class="col-12"><div class="alert-app alert-app--danger">' +
+        '<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>' +
+        "<div>Could not load analytics right now. Please try again.</div></div></div>";
+      if ($("posAnalyticsChart")) $("posAnalyticsChart").innerHTML = "";
+      if ($("posAnalyticsTop")) $("posAnalyticsTop").innerHTML = "";
+      return;
+    }
     var s = analytics.summary;
     $("posAnalyticsStats").innerHTML =
       tile("Total sales", Store.money(s.total_sales), "All completed sales", "bi-cash-stack") +

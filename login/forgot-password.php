@@ -259,7 +259,7 @@ if (\Guinhawa\Auth::user()) {
     </section>
   </main>
 
-  <script src="../shared/js/store.js?v=sales-split-20261201-1" defer></script>
+  <script src="../shared/js/store.js?v=20261216-1" defer></script>
   <script src="js/forgot-password.js?v=forgot-simple-20261123" defer></script>
 </body>
 </html>
