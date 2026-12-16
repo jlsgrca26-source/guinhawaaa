@@ -41,6 +41,10 @@
           <a class="btn btn-outline-app" href="attendance.php">
             <i class="bi bi-calendar2-check" aria-hidden="true"></i> My attendance
           </a>
+          <button class="btn btn-outline-app" type="button" id="posPendingBtn" aria-haspopup="dialog" aria-controls="posPendingModal">
+            <i class="bi bi-clock-history" aria-hidden="true"></i> Pending orders
+            <span class="pill-count d-none" id="posPendingCount">0</span>
+          </button>
           <a class="btn btn-outline-app" href="transactions.php">
             <i class="bi bi-receipt-cutoff" aria-hidden="true"></i> All transactions
           </a>
@@ -353,6 +357,28 @@
     </div>
   </div>
 
+  <!-- Pending orders modal -->
+  <div class="modal fade" id="posPendingModal" tabindex="-1" aria-labelledby="posPendingModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div class="d-flex align-items-center gap-3">
+            <div class="modal-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></div>
+            <div>
+              <h2 class="modal-title" id="posPendingModalTitle">Pending orders</h2>
+              <div class="text-app-muted" style="font-size:.8rem">Mark advance/pending orders as paid or cancel them to restore stock</div>
+            </div>
+          </div>
+          <button type="button" class="btn-close btn-close-app" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" id="posPendingList"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-app" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Receipt modal -->
   <div class="modal fade" id="posReceiptModal" tabindex="-1" aria-labelledby="posReceiptTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -369,7 +395,12 @@
         </div>
         <div class="modal-body" id="posReceiptBody"></div>
         <div class="modal-footer justify-content-between">
-          <button type="button" class="btn btn-outline-app" data-bs-dismiss="modal">New sale</button>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-app" data-bs-dismiss="modal">New sale</button>
+            <button type="button" class="btn btn-danger-soft d-none" id="posCancelPendingReceipt">
+              <i class="bi bi-x-circle" aria-hidden="true"></i> Cancel order
+            </button>
+          </div>
           <button type="button" class="btn btn-brand" id="posPrintReceipt">
             <i class="bi bi-printer" aria-hidden="true"></i> Print receipt
           </button>
@@ -384,8 +415,8 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=20261216-2')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=20261216-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-cart.js?v=20261216-3')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/cashier.js?v=20261216-2')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/pos-analytics.js?v=20261216-1')) ?>" defer></script>
 </body>
 </html>

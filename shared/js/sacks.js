@@ -57,7 +57,12 @@
     receiptTitleId: "sackReceiptTitle",
     receiptSubId: "sackReceiptSub",
     receiptBodyId: "sackReceiptBody",
+    receiptCancelId: "sackCancelPendingReceipt",
     printReceiptId: "sackPrintReceipt",
+    pendingBtnId: "sackPendingBtn",
+    pendingCountId: "sackPendingCount",
+    pendingModalId: "sackPendingModal",
+    pendingListId: "sackPendingList",
     emptyIcon: "bi bi-bag",
     emptyText: "Tap a whole sack from the catalog to start a sale.",
     onCartChange: function () {

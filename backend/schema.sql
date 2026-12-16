@@ -351,6 +351,7 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
   user_id INT UNSIGNED NOT NULL,
   token_type ENUM('email_change','activation') NOT NULL DEFAULT 'email_change',
   pending_email VARCHAR(190) NOT NULL,
+  active_pending_email VARCHAR(190) NULL,
   token_hash VARCHAR(255) NOT NULL,
   expires_at DATETIME NOT NULL,
   attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -364,7 +365,8 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_email_token_hash (token_hash),
-  UNIQUE KEY uq_email_token_pending_email (pending_email),
+  UNIQUE KEY uq_email_token_active_pending_email (active_pending_email),
+  KEY idx_email_token_pending_email (pending_email),
   KEY idx_email_token_user (user_id, token_type),
   KEY idx_email_token_expiry (expires_at),
   CONSTRAINT compact_fk_email_token_user FOREIGN KEY (user_id)

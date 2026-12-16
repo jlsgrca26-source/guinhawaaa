@@ -329,8 +329,8 @@
       if ($(cfg.statusHelpId)) {
         $(cfg.statusHelpId).textContent = pending
           ? isCash
-            ? "Stock is deducted now. Mark the sale paid after collecting cash."
-            : "Stock is deducted now. Verify the full amount before marking Paid; void the sale if short or declined."
+            ? "Stock is deducted now. Mark paid after collecting cash, or cancel the order if the customer withdraws."
+            : "Stock is deducted now. Verify the full amount before marking Paid, or cancel the order if short or declined."
           : isCash
             ? "Choose Pending only if payment has not been received."
             : "Mark Paid only after confirming the payment arrived in your GCash account.";
@@ -707,7 +707,18 @@
           ? receiptRow("Discount", "&minus;" + Store.money(txn.discount))
           : "") +
         receiptRow("Payment method", UI.escape(txn.payment || "Cash")) +
-        receiptRow("Payment status", txn.status === "Pending" ? "PENDING" : "PAID") +
+        receiptRow(
+          "Payment status",
+          txn.status === "Pending"
+            ? "PENDING"
+            : txn.status === "Cancelled"
+              ? "CANCELLED"
+              : txn.status === "Void"
+                ? "VOID"
+                : txn.status === "Refunded"
+                  ? "REFUNDED"
+                  : "PAID"
+        ) +
         receiptRow("TOTAL AMOUNT", Store.money(txn.total), "receipt__row--total") +
         (cash.paid != null
           ? '<div class="receipt__divider"></div>' +
@@ -723,6 +734,183 @@
       );
     }
 
+    function canManageSale(txn) {
+      var user = Store.getSession() || Store.getCurrentUser();
+      if (!user || !txn) return false;
+      if (user.role === "Admin") return true;
+      return !txn.staffId || String(txn.staffId) === String(user.employeeId || "");
+    }
+
+    function pendingSales() {
+      return (Store.data.transactions || []).filter(function (txn) {
+        return txn.status === "Pending";
+      });
+    }
+
+    function receiptStatusBadge(status) {
+      if (status === "Completed") return "success";
+      if (status === "Cancelled" || status === "Void") return "danger";
+      return "warning";
+    }
+
+    function renderPendingBadge() {
+      var countEl = $(cfg.pendingCountId);
+      if (!countEl) return;
+      var count = pendingSales().length;
+      countEl.textContent = String(count);
+      countEl.classList.toggle("d-none", count === 0);
+    }
+
+    function renderPendingList() {
+      var host = $(cfg.pendingListId);
+      if (!host) return;
+      var rows = pendingSales();
+      if (!rows.length) {
+        host.innerHTML =
+          '<div class="empty-state py-4">' +
+          '<div class="empty-state__icon"><i class="bi bi-check2-circle" aria-hidden="true"></i></div>' +
+          "<h6>No pending orders</h6>" +
+          "<p>All advance and pending orders have been settled or cancelled.</p>" +
+          "</div>";
+        return;
+      }
+
+      host.innerHTML = rows
+        .map(function (txn) {
+          var itemSummary = (txn.items || [])
+            .map(function (item) {
+              return (
+                Store.number(item.qty) +
+                " " +
+                Store.unitLabel(item.unit || "", item.qty) +
+                " " +
+                item.name
+              );
+            })
+            .join(", ");
+          var allowed = canManageSale(txn);
+          var actions = allowed
+            ? '<div class="d-flex flex-wrap gap-2 mt-2">' +
+              '<button type="button" class="btn btn-brand btn-sm" data-pending-action="Completed" data-pending-id="' +
+              UI.escape(txn.id) +
+              '"><i class="bi bi-check2-circle" aria-hidden="true"></i> Mark paid</button>' +
+              '<button type="button" class="btn btn-danger-soft btn-sm" data-pending-action="Cancelled" data-pending-id="' +
+              UI.escape(txn.id) +
+              '"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancel order</button>' +
+              "</div>"
+            : '<div class="text-app-muted mt-2" style="font-size:.78rem">Recorded by ' +
+              UI.escape(txn.cashier || "another cashier") +
+              "</div>";
+
+          return (
+            '<div class="border rounded-3 p-3 mb-2">' +
+            '<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">' +
+            '<div>' +
+            '<div class="fw-semibold">' +
+            UI.escape(txn.invoice) +
+            " &middot; " +
+            UI.escape(txn.customer || "Walk-in Customer") +
+            "</div>" +
+            '<div class="text-app-muted" style="font-size:.8rem">' +
+            UI.escape(Store.formatDateTime(txn.date)) +
+            " &middot; " +
+            UI.escape(txn.payment || "Cash") +
+            (txn.customerPhone ? " &middot; " + UI.escape(txn.customerPhone) : "") +
+            "</div>" +
+            "</div>" +
+            '<div class="text-end">' +
+            '<div class="fw-semibold text-tabular">' +
+            Store.money(txn.total) +
+            "</div>" +
+            UI.statusBadge("Pending", "warning") +
+            "</div>" +
+            "</div>" +
+            (itemSummary
+              ? '<div class="text-app-muted mt-2" style="font-size:.82rem">' +
+                UI.escape(itemSummary) +
+                "</div>"
+              : "") +
+            actions +
+            "</div>"
+          );
+        })
+        .join("");
+    }
+
+    function updatePendingSaleStatus(txnId, nextStatus, opts) {
+      var txn = (Store.data.transactions || []).find(function (item) {
+        return item.id === txnId;
+      });
+      if (!txn) {
+        UI.toast("That order could not be found. Refreshing list.", { type: "warning" });
+        if (Store.reload && Store.reload()) {
+          renderPendingBadge();
+          renderPendingList();
+        }
+        return;
+      }
+
+      var isCancel = nextStatus === "Cancelled";
+      UI.confirm({
+        title: isCancel ? "Cancel this pending order?" : "Mark as paid?",
+        message: isCancel
+          ? "Cancel pending order " +
+            txn.invoice +
+            " for " +
+            (txn.customer || "Walk-in Customer") +
+            "? Deducted stock will be restored automatically and logged as a return adjustment."
+          : "Confirm payment was received for " +
+            txn.invoice +
+            "? Stock was already deducted when the sale was recorded.",
+        confirmLabel: isCancel ? "Cancel order" : "Mark paid",
+        variant: isCancel ? "danger" : "brand",
+        icon: isCancel ? "bi-x-circle" : "bi-check2-circle",
+      }).then(function (confirmed) {
+        if (!confirmed) return;
+        var result = Store.setTransactionStatus(txn.id, nextStatus);
+        if (!result.ok) {
+          UI.toast(result.message, { type: "danger", title: "Status not updated" });
+          return;
+        }
+        broadcastStockChange(isCancel ? "sale-cancelled" : "sale-completed");
+        fillCustomers();
+        renderPendingBadge();
+        renderPendingList();
+        renderCart();
+        notifyChange();
+        if (UI.refreshBadges) UI.refreshBadges();
+
+        var fresh = (Store.data.transactions || []).find(function (item) {
+          return item.id === txn.id;
+        });
+        if (opts && opts.refreshReceipt && fresh) {
+          showReceipt(fresh, null, null);
+        }
+
+        UI.toast(
+          txn.invoice +
+            (isCancel ? " was cancelled and stock was restored." : " is now paid."),
+          {
+            type: isCancel ? "warning" : "success",
+            title: isCancel ? "Order cancelled" : "Status updated",
+            delay: 4200,
+          }
+        );
+      });
+    }
+
+    function openPendingModal() {
+      var modalEl = $(cfg.pendingModalId);
+      if (!modalEl) return;
+      if (Store.reload) Store.reload();
+      fillCustomers();
+      renderPendingBadge();
+      renderPendingList();
+      renderCart();
+      notifyChange();
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
     function showReceipt(txn, tendered, change) {
       if (!txn) return;
       lastSale = { transaction: txn, tendered: tendered, change: change };
@@ -732,13 +920,14 @@
         $(cfg.receiptSubId).innerHTML =
           Store.formatDateTime(txn.date) +
           " &middot; " +
-          UI.statusBadge(
-            txn.status,
-            txn.status === "Completed" ? "success" : "warning"
-          );
+          UI.statusBadge(txn.status, receiptStatusBadge(txn.status));
       }
       if ($(cfg.receiptBodyId)) {
         $(cfg.receiptBodyId).innerHTML = receiptBody(txn, tendered, change);
+      }
+      if ($(cfg.receiptCancelId)) {
+        var showCancel = txn.status === "Pending" && canManageSale(txn);
+        $(cfg.receiptCancelId).classList.toggle("d-none", !showCancel);
       }
 
       bootstrap.Modal.getOrCreateInstance($(cfg.receiptModalId)).show();
@@ -934,6 +1123,8 @@
       var change = status === "Pending" || method !== "Cash" ? null : round(tendered - amountDue);
       clearCart(true);
       broadcastStockChange("sale-completed");
+      renderPendingBadge();
+      if (UI.refreshBadges) UI.refreshBadges();
       if (typeof cfg.onAfterCheckout === "function") {
         cfg.onAfterCheckout(result);
       }
@@ -1159,6 +1350,28 @@
       if ($(cfg.printReceiptId)) {
         $(cfg.printReceiptId).addEventListener("click", printReceipt);
       }
+
+      if ($(cfg.receiptCancelId)) {
+        $(cfg.receiptCancelId).addEventListener("click", function () {
+          if (!lastSale || !lastSale.transaction) return;
+          updatePendingSaleStatus(lastSale.transaction.id, "Cancelled", { refreshReceipt: true });
+        });
+      }
+
+      if ($(cfg.pendingBtnId)) {
+        $(cfg.pendingBtnId).addEventListener("click", openPendingModal);
+      }
+
+      if ($(cfg.pendingListId)) {
+        $(cfg.pendingListId).addEventListener("click", function (event) {
+          var btn = event.target.closest("[data-pending-action]");
+          if (!btn) return;
+          updatePendingSaleStatus(
+            btn.getAttribute("data-pending-id"),
+            btn.getAttribute("data-pending-action")
+          );
+        });
+      }
     }
 
     function bindRemoteSync() {
@@ -1168,8 +1381,14 @@
         pendingSync = false;
         if (!Store.reload || !Store.reload()) return;
         fillCustomers();
+        renderPendingBadge();
+        var pendingModal = $(cfg.pendingModalId);
+        if (pendingModal && pendingModal.classList.contains("show")) {
+          renderPendingList();
+        }
         renderCart();
         notifyChange();
+        if (UI.refreshBadges) UI.refreshBadges();
       }
       syncChannel.addEventListener("message", function () {
         if (document.hidden) {
@@ -1188,6 +1407,7 @@
     function init() {
       pruneStaleItems(true);
       fillCustomers();
+      renderPendingBadge();
       syncInputsFromState();
       renderCart();
       bindEvents();

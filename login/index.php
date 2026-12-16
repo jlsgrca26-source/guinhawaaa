@@ -9,6 +9,8 @@ header_remove('Content-Security-Policy');
 if (\Guinhawa\Auth::user()) {
     \Guinhawa\Web::go(\Guinhawa\Web::url('index.php'));
 }
+
+$skipIntro = isset($_GET['signedout']);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -22,12 +24,15 @@ if (\Guinhawa\Auth::user()) {
 
   <link rel="icon" type="image/png" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
   <link rel="preload" as="image" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>">
+  <?php if (!$skipIntro): ?>
   <link rel="preload" as="image" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/feather-hd.png')) ?>">
+  <?php endif; ?>
   <link rel="preload" as="image" href="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/login-background.jpg')) ?>">
   <link rel="stylesheet" href="../shared/bootstrap-icons/bootstrap-icons.min.css">
   <link rel="stylesheet" href="css/style.css?v=login-react-egg-20261130-22">
 
-  <!-- The intro plays unconditionally on every load, including refresh. -->
+  <?php if (!$skipIntro): ?>
+  <!-- The intro plays on sign-in loads, but is skipped after logout (?signedout=1). -->
   <noscript>
     <style>
       .intro { display: none !important; }
@@ -35,11 +40,14 @@ if (\Guinhawa\Auth::user()) {
       body.intro-active .scene { opacity: 1 !important; visibility: visible !important; }
     </style>
   </noscript>
+  <?php endif; ?>
 </head>
-<body class="intro-active">
+<body<?= $skipIntro ? '' : ' class="intro-active"' ?>>
+  <?php if (!$skipIntro): ?>
   <div class="intro" id="intro">
     <div id="introReactRoot"></div>
   </div>
+  <?php endif; ?>
 
   <main class="scene">
     <aside class="login-story" aria-label="Guinhawa Poultry Supply introduction">
@@ -66,9 +74,13 @@ if (\Guinhawa\Auth::user()) {
       <header class="brand">
         <!-- The intro logo lands here and stays as the sign-in page logo. -->
         <div class="brand__mark">
-          <noscript>
-            <img class="brand__logo" src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>" alt="Guinhawa Poultry Supply logo" width="512" height="512">
-          </noscript>
+          <?php if ($skipIntro): ?>
+            <img class="brand__logo brand__logo--landed" src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>" alt="Guinhawa Poultry Supply logo" width="512" height="512">
+          <?php else: ?>
+            <noscript>
+              <img class="brand__logo" src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('assets/images/guinhawa-logo.png')) ?>" alt="Guinhawa Poultry Supply logo" width="512" height="512">
+            </noscript>
+          <?php endif; ?>
         </div>
         <p class="brand__name">Guinhawa Poultry Supply</p>
       </header>
@@ -198,10 +210,12 @@ if (\Guinhawa\Auth::user()) {
     </section>
   </main>
 
+  <?php if (!$skipIntro): ?>
   <script src="vendor/react/react.production.min.js" defer></script>
   <script src="vendor/react/react-dom.production.min.js" defer></script>
   <script src="vendor/react/framer-motion.js" defer></script>
   <script src="js/intro-app.js?v=login-react-egg-20261130-22" defer></script>
+  <?php endif; ?>
   <script src="../shared/js/store.js?v=20261216-1" defer></script>
   <script src="js/script.js?v=login-react-egg-20261130-22" defer></script>
 </body>

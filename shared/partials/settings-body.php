@@ -328,23 +328,50 @@ declare(strict_types=1);
             <header class="settings-card__head">
               <span class="settings-card__icon" aria-hidden="true"><i class="bi bi-envelope-check"></i></span>
               <div class="settings-card__headtext">
-                <h2 class="settings-card__title">Email for staff codes</h2>
-                <p class="settings-card__sub">Set this up once so staff receive verification and password reset codes at their personal email.</p>
+                <h2 class="settings-card__title">Email &amp; Password Reset (SMTP)</h2>
+                <p class="settings-card__sub">Supports Gmail, Brevo, Mailtrap, Resend, or custom SMTP for recovery codes and email verification.</p>
               </div>
               <span class="settings-card__badge" id="mailDeliveryBadge">Admin only</span>
             </header>
 
             <form id="mailSettingsForm" novalidate>
               <div class="row g-3">
-                <div class="col-md-6">
-                  <label class="form-label" for="mailSenderEmail">Sender Gmail address <span class="req">*</span></label>
-                  <input class="form-control" id="mailSenderEmail" type="email" autocomplete="email" placeholder="name@gmail.com" required>
-                  <div class="invalid-feedback">Enter the Gmail account Guinhawa will send from.</div>
+                <div class="col-md-3">
+                  <label class="form-label" for="mailProviderPreset">SMTP provider</label>
+                  <select class="form-select" id="mailProviderPreset">
+                    <option value="gmail">Gmail SMTP</option>
+                    <option value="brevo">Brevo SMTP</option>
+                    <option value="mailtrap">Mailtrap SMTP</option>
+                    <option value="resend">Resend SMTP</option>
+                    <option value="custom">Custom SMTP</option>
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label" for="mailSmtpHost">SMTP host <span class="req">*</span></label>
+                  <input class="form-control" id="mailSmtpHost" type="text" placeholder="smtp.gmail.com" maxlength="255" required>
+                  <div class="invalid-feedback">Enter a valid public SMTP hostname.</div>
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label" for="mailSmtpPort">Port <span class="req">*</span></label>
+                  <input class="form-control" id="mailSmtpPort" type="number" min="1" max="65535" value="587" required>
+                  <div class="invalid-feedback">Port 1&ndash;65535.</div>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label" for="mailSmtpEncryption">Security</label>
+                  <select class="form-select" id="mailSmtpEncryption">
+                    <option value="tls">STARTTLS (587)</option>
+                    <option value="ssl">Implicit TLS (465)</option>
+                  </select>
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label" for="mailAppPassword">Google App Password</label>
+                  <label class="form-label" for="mailSenderEmail">Sender / SMTP email <span class="req">*</span></label>
+                  <input class="form-control" id="mailSenderEmail" type="text" autocomplete="email" placeholder="name@gmail.com" required>
+                  <div class="invalid-feedback">Enter the SMTP username or sender email address.</div>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label" for="mailAppPassword">SMTP / App Password</label>
                   <input class="form-control" id="mailAppPassword" type="password" autocomplete="new-password" placeholder="Enter to set or replace the password">
-                  <div class="form-text" id="mailPasswordHelp">Use a Google App Password (16&ndash;64 letters or numbers, no spaces), not your regular Gmail password. It is saved securely and never shown again.</div>
+                  <div class="form-text" id="mailPasswordHelp">For Gmail, use a Google App Password rather than your account password. Saved credentials are never shown again.</div>
                 </div>
               </div>
               <div class="alert-app mt-3" role="status" aria-live="polite" id="mailSettingsStatus">
@@ -352,13 +379,13 @@ declare(strict_types=1);
                 <div>Loading email delivery status&hellip;</div>
               </div>
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
-                <span class="text-app-muted" style="font-size:.8rem">Test messages go to the sender Gmail. Staff codes go to each staff member's personal email.</span>
+                <span class="text-app-muted" style="font-size:.8rem">Settings are verified with SMTP before saving. Leave password blank to retain the saved password.</span>
                 <div class="d-flex flex-wrap gap-2">
                   <button class="btn btn-brand" type="submit" id="saveMailSettingsButton">
-                    <i class="bi bi-check2" aria-hidden="true"></i> Save settings
+                    <i class="bi bi-check2" aria-hidden="true"></i> Verify &amp; save
                   </button>
                   <button class="btn btn-outline-app" type="button" id="testMailButton">
-                    <i class="bi bi-send" aria-hidden="true"></i> Send test to sender Gmail
+                    <i class="bi bi-send" aria-hidden="true"></i> Send test email
                   </button>
                 </div>
               </div>

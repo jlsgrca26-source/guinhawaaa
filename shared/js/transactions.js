@@ -21,6 +21,7 @@
   var STATUS_VARIANTS = {
     Completed: "success",
     Pending: "warning",
+    Cancelled: "danger",
     Refunded: "neutral",
     Void: "danger",
   };
@@ -541,7 +542,8 @@
     actions.innerHTML = "";
     if (txn.status === "Pending") {
       actions.innerHTML =
-        '<button type="button" class="btn btn-brand" data-mark="Completed"><i class="bi bi-check2-circle" aria-hidden="true"></i> Mark paid</button>';
+        '<button type="button" class="btn btn-brand" data-mark="Completed"><i class="bi bi-check2-circle" aria-hidden="true"></i> Mark paid</button> ' +
+        '<button type="button" class="btn btn-danger-soft" data-mark="Cancelled"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancel order</button>';
     } else if (txn.status === "Completed") {
       actions.innerHTML =
         '<button type="button" class="btn btn-outline-app" data-print-receipt><i class="bi bi-printer" aria-hidden="true"></i> Print receipt</button> ' +
@@ -564,14 +566,31 @@
     var message =
       status === "Refunded"
         ? "Mark " + txn.invoice + " as refunded? Deducted stock will be restored automatically and logged as a return adjustment."
-        : "Confirm payment was received for " + txn.invoice + "? Stock was already deducted when the sale was recorded.";
+        : status === "Cancelled"
+          ? "Cancel pending order " + txn.invoice + "? Deducted stock will be restored automatically and logged as a return adjustment."
+          : "Confirm payment was received for " + txn.invoice + "? Stock was already deducted when the sale was recorded.";
 
     UI.confirm({
-      title: status === "Refunded" ? "Refund this sale?" : "Mark as paid?",
+      title:
+        status === "Refunded"
+          ? "Refund this sale?"
+          : status === "Cancelled"
+            ? "Cancel this pending order?"
+            : "Mark as paid?",
       message: message,
-      confirmLabel: status === "Refunded" ? "Mark refunded" : "Mark paid",
-      variant: status === "Refunded" ? "danger" : "brand",
-      icon: status === "Refunded" ? "bi-arrow-counterclockwise" : "bi-check2-circle",
+      confirmLabel:
+        status === "Refunded"
+          ? "Mark refunded"
+          : status === "Cancelled"
+            ? "Cancel order"
+            : "Mark paid",
+      variant: status === "Refunded" || status === "Cancelled" ? "danger" : "brand",
+      icon:
+        status === "Refunded"
+          ? "bi-arrow-counterclockwise"
+          : status === "Cancelled"
+            ? "bi-x-circle"
+            : "bi-check2-circle",
     }).then(function (confirmed) {
       if (!confirmed) return;
       var result = Store.setTransactionStatus(txn.id, status);
@@ -580,11 +599,20 @@
         return;
       }
       renderAll();
+      UI.refreshBadges();
       openDetail(txn.id);
-      UI.toast(txn.invoice + (status === "Refunded" ? " was refunded." : " is now paid."), {
-        type: status === "Refunded" ? "warning" : "success",
-        title: "Status updated",
-      });
+      UI.toast(
+        txn.invoice +
+          (status === "Refunded"
+            ? " was refunded and stock was restored."
+            : status === "Cancelled"
+              ? " was cancelled and stock was restored."
+              : " is now paid."),
+        {
+          type: status === "Refunded" || status === "Cancelled" ? "warning" : "success",
+          title: "Status updated",
+        }
+      );
     });
   }
 

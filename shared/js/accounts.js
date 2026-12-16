@@ -749,6 +749,104 @@
     });
   }
 
+  /* ----------------------- Staff password reset requests ------------------ */
+
+  function renderResetRequests() {
+    var tbody = $("resetRequestsBody");
+    if (!tbody || !currentUser || currentUser.role !== "Admin") return;
+
+    var result = Store.passwordResetRequests();
+    var requests = result.requests || [];
+
+    var count = $("resetRequestCount");
+    if (count) count.textContent = Store.number(requests.length);
+
+    var panel = $("resetRequestsPanel");
+    if (panel) panel.classList.toggle("d-none", !requests.length);
+
+    if (!requests.length) {
+      tbody.innerHTML = "";
+      return;
+    }
+
+    tbody.innerHTML = requests
+      .map(function (req) {
+        var roleLabel = req.roleLabel || (req.role === "inventory-staff" ? "Inventory Staff" : "Cashier");
+        var badge = req.issued
+          ? UI.statusBadge("Code issued", "info")
+          : UI.statusBadge("Waiting", "warning");
+        var issueLabel = req.issued ? "Re-issue code" : "Issue code";
+        return (
+          "<tr>" +
+          "<td>" +
+          '<div class="avatar-cell">' +
+          '<span class="avatar ' + UI.avatarClass(roleLabel) + '">' + UI.escape(UI.initials(req.fullName)) + "</span>" +
+          "<div>" +
+          '<span class="avatar-cell__name">' + UI.escape(req.fullName) + "</span>" +
+          '<span class="avatar-cell__meta">' + UI.escape(req.employeeId) + " &middot; @" + UI.escape(req.username) + "</span>" +
+          "</div></div></td>" +
+          "<td>" + UI.roleBadge(roleLabel) + "</td>" +
+          '<td class="text-nowrap">' + UI.escape(Store.formatDateTime(req.requestedAt)) + "</td>" +
+          '<td class="text-nowrap">' + UI.escape(Store.formatDateTime(req.expiresAt)) + "</td>" +
+          "<td>" + badge + "</td>" +
+          '<td class="text-end text-nowrap">' +
+          '<button class="btn btn-brand btn-sm me-1" type="button" data-issue-reset="' + Number(req.id) + '">' +
+          '<i class="bi bi-key" aria-hidden="true"></i> ' + issueLabel +
+          "</button>" +
+          '<button class="btn btn-icon btn-icon--danger" type="button" data-dismiss-reset="' + Number(req.id) + '" title="Dismiss request" aria-label="Dismiss request">' +
+          '<i class="bi bi-x-lg" aria-hidden="true"></i>' +
+          "</button>" +
+          "</td>" +
+          "</tr>"
+        );
+      })
+      .join("");
+  }
+
+  function issueStaffResetCode(requestId) {
+    var result = Store.issueResetCode(requestId);
+    if (!result.ok) {
+      notify("error", "Code not issued", result.message);
+      return;
+    }
+
+    renderResetRequests();
+    var who = result.request ? result.request.fullName + " (" + result.request.employeeId + ")" : "the staff member";
+    if (hasSwal()) {
+      window.Swal.fire({
+        icon: "success",
+        title: "One-time reset code",
+        html:
+          '<p class="mb-2">Share this code with <strong>' + htmlEscape(who) + "</strong>. It expires in 1 hour and will not be shown again.</p>" +
+          '<div class="p-3 rounded-3 border fw-bold fs-4 text-center" style="letter-spacing:.14em;font-family:monospace">' +
+          htmlEscape(result.code) +
+          "</div>",
+        confirmButtonText: "Done",
+      });
+    } else {
+      window.prompt("Share this one-time reset code with " + who + " (expires in 1 hour):", result.code);
+    }
+  }
+
+  function dismissStaffResetRequest(requestId) {
+    confirmAction({
+      title: "Dismiss this reset request?",
+      text: "The pending password reset request will be closed and any issued code will stop working.",
+      icon: "warning",
+      confirmText: "Dismiss",
+      cancelText: "Keep",
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      var result = Store.dismissResetRequest(requestId);
+      if (!result.ok) {
+        notify("error", "Request not dismissed", result.message);
+        return;
+      }
+      renderResetRequests();
+      notify("success", "Request dismissed", "The password reset request was closed.");
+    });
+  }
+
   function toggleAccount(id) {
     var account = Store.findAccount(id);
     if (!account) return;
@@ -956,6 +1054,21 @@
       });
     }
 
+    var resetRequestsBody = $("resetRequestsBody");
+    if (resetRequestsBody) {
+      resetRequestsBody.addEventListener("click", function (event) {
+        var issueButton = event.target.closest("[data-issue-reset]");
+        if (issueButton) {
+          issueStaffResetCode(Number(issueButton.getAttribute("data-issue-reset")));
+          return;
+        }
+        var dismissButton = event.target.closest("[data-dismiss-reset]");
+        if (dismissButton) {
+          dismissStaffResetRequest(Number(dismissButton.getAttribute("data-dismiss-reset")));
+        }
+      });
+    }
+
     $("accountModal").addEventListener("hidden.bs.modal", function () {
       editingId = null;
       usernameTouched = false;
@@ -980,6 +1093,7 @@
   function init() {
     renderAll();
     renderActivations();
+    renderResetRequests();
     bindEvents();
     $("accountSearch").value = state.search;
     if (state.search) renderTable();

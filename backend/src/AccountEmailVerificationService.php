@@ -19,7 +19,9 @@ final class AccountEmailVerificationService
         $pending = Database::fetchOne(
             'SELECT pending_email, expires_at, last_sent_at
              FROM ' . Schema::t('email_verification_tokens') . '
-             WHERE user_id = ? AND token_type = "email_change" AND used_at IS NULL LIMIT 1',
+             WHERE user_id = ? AND token_type = "email_change"
+               AND used_at IS NULL AND expires_at > NOW()
+             LIMIT 1',
             [(int) $user['id']],
         );
 
@@ -38,7 +40,7 @@ final class AccountEmailVerificationService
     public static function requestCode(array $user, mixed $rawEmail): array
     {
         $id = (int) $user['id'];
-        $email = Validator::email($rawEmail, true);
+        $email = strtolower(Validator::email($rawEmail, true));
         $account = self::loadAccount($id);
 
         if (
@@ -48,54 +50,80 @@ final class AccountEmailVerificationService
             return ['ok' => true, 'alreadyVerified' => true, 'verification' => self::status($user)];
         }
 
-        self::assertEmailAvailable($email, $id);
-
-        $pending = Database::fetchOne(
-            'SELECT id FROM ' . Schema::t('email_verification_tokens') . '
-             WHERE pending_email = ? AND token_type = "email_change"
-               AND user_id <> ? AND used_at IS NULL LIMIT 1',
-            [$email, $id],
-        );
-        if ($pending) {
-            throw new HttpException('That email address is already being verified for another account.', 409, 'CONFLICT');
-        }
-
-        $existing = Database::fetchOne(
-            'SELECT last_sent_at FROM ' . Schema::t('email_verification_tokens') . '
-             WHERE user_id = ? AND token_type = "email_change" AND used_at IS NULL LIMIT 1',
-            [$id],
-        );
-        if ($existing) {
-            $wait = self::RESEND_COOLDOWN_SECONDS - (time() - (int) strtotime((string) $existing['last_sent_at']));
-            if ($wait > 0) {
-                throw new HttpException('Wait ' . $wait . ' seconds before requesting another verification code.', 429, 'RATE_LIMITED');
-            }
+        if (!Mailer::isConfigured()) {
+            throw new HttpException(
+                'Email verification is temporarily unavailable. Please contact an administrator to enable email delivery.',
+                503,
+                'MAIL_UNAVAILABLE',
+            );
         }
 
         $code = (string) random_int(100000, 999999);
         $expiresAt = date('Y-m-d H:i:s', time() + self::CODE_TTL_MINUTES * 60);
         $codeHash = password_hash($code, PASSWORD_DEFAULT);
+        $ip = self::emailIp();
 
-        Database::execute(
-            'DELETE FROM ' . Schema::t('email_verification_tokens') . '
-             WHERE user_id = ? AND token_type = "email_change" AND used_at IS NULL',
-            [$id],
-        );
         try {
-            Database::execute(
-                'INSERT INTO ' . Schema::t('email_verification_tokens') . '
-                    (user_id, token_type, pending_email, token_hash, expires_at, attempts, max_attempts,
-                     last_sent_at, requested_ip)
-                 VALUES (?, "email_change", ?, ?, ?, 0, ?, NOW(), ?)',
-                [$id, $email, $codeHash, $expiresAt, self::MAX_ATTEMPTS, self::emailIp()],
-            );
+            $tokenId = Database::transaction(static function () use ($id, $email, $codeHash, $expiresAt, $ip): int {
+                self::assertEmailAvailable($email, $id, true);
+
+                // Release any expired email_change reservations for this target email first.
+                Database::execute(
+                    'UPDATE ' . Schema::t('email_verification_tokens') . '
+                     SET used_at = NOW(), active_pending_email = NULL
+                     WHERE active_pending_email = ? AND token_type = "email_change"
+                       AND (used_at IS NOT NULL OR expires_at <= NOW())',
+                    [$email],
+                );
+
+                $otherPending = Database::fetchOne(
+                    'SELECT id FROM ' . Schema::t('email_verification_tokens') . '
+                     WHERE active_pending_email = ? AND token_type = "email_change"
+                       AND user_id <> ? AND used_at IS NULL AND expires_at > NOW()
+                     LIMIT 1 FOR UPDATE',
+                    [$email, $id],
+                );
+                if ($otherPending) {
+                    throw new HttpException('That email address is already being verified for another account.', 409, 'CONFLICT');
+                }
+
+                $existing = Database::fetchOne(
+                    'SELECT id, last_sent_at, expires_at FROM ' . Schema::t('email_verification_tokens') . '
+                     WHERE user_id = ? AND token_type = "email_change" AND used_at IS NULL
+                     ORDER BY id DESC LIMIT 1 FOR UPDATE',
+                    [$id],
+                );
+                if ($existing && strtotime((string) $existing['expires_at']) > time()) {
+                    $wait = self::RESEND_COOLDOWN_SECONDS - (time() - (int) strtotime((string) $existing['last_sent_at']));
+                    if ($wait > 0) {
+                        throw new HttpException('Wait ' . $wait . ' seconds before requesting another verification code.', 429, 'RATE_LIMITED');
+                    }
+                }
+
+                // Invalidate this user's prior active/stale email_change tokens and release their reservation.
+                Database::execute(
+                    'UPDATE ' . Schema::t('email_verification_tokens') . '
+                     SET used_at = NOW(), active_pending_email = NULL
+                     WHERE user_id = ? AND token_type = "email_change" AND used_at IS NULL',
+                    [$id],
+                );
+
+                Database::execute(
+                    'INSERT INTO ' . Schema::t('email_verification_tokens') . '
+                        (user_id, token_type, pending_email, active_pending_email, token_hash,
+                         expires_at, attempts, max_attempts, last_sent_at, requested_ip)
+                     VALUES (?, "email_change", ?, ?, ?, ?, 0, ?, NOW(), ?)',
+                    [$id, $email, $email, $codeHash, $expiresAt, self::MAX_ATTEMPTS, $ip],
+                );
+
+                return Database::lastId();
+            });
         } catch (PDOException $error) {
             if ((string) $error->getCode() === '23000') {
                 throw new HttpException('That email address is already being verified for another account.', 409, 'CONFLICT');
             }
             throw $error;
         }
-        $tokenId = Database::lastId();
 
         try {
             Mailer::send(
@@ -106,10 +134,13 @@ final class AccountEmailVerificationService
             );
         } catch (\Throwable $error) {
             Database::execute(
-                'DELETE FROM ' . Schema::t('email_verification_tokens') . ' WHERE id = ?',
+                'UPDATE ' . Schema::t('email_verification_tokens') . '
+                 SET used_at = NOW(), active_pending_email = NULL
+                 WHERE id = ?',
                 [$tokenId],
             );
-            error_log('[guinhawa] Personal email verification message could not be sent: ' . $error->getMessage());
+            $category = $error instanceof MailDeliveryException ? $error->deliveryCode() : 'SEND_FAILED';
+            error_log('[guinhawa] Personal email verification message could not be sent (' . $category . '): ' . $error->getMessage());
             $message = Mailer::isConfigured()
                 ? 'We could not deliver the verification code. Please contact an administrator to check email delivery.'
                 : 'Email verification is temporarily unavailable. Please contact an administrator to enable email delivery.';
@@ -139,77 +170,134 @@ final class AccountEmailVerificationService
             throw new HttpException('Enter the 6-digit code sent to your email.', 422, 'VALIDATION');
         }
 
-        $pending = Database::fetchOne(
-            'SELECT * FROM ' . Schema::t('email_verification_tokens') . '
-             WHERE user_id = ? AND token_type = "email_change" AND used_at IS NULL LIMIT 1',
-            [$id],
-        );
-        if (!$pending) {
-            throw new HttpException('Request a new email verification code first.', 422, 'VERIFICATION_MISSING');
-        }
-        $maxAttempts = max(1, (int) $pending['max_attempts']);
-
-        if (strtotime((string) $pending['expires_at']) < time()) {
-            self::consume((int) $pending['id']);
-            throw new HttpException('That verification code expired. Request a new one.', 422, 'VERIFICATION_EXPIRED');
-        }
-        if ((int) $pending['attempts'] >= $maxAttempts) {
-            self::consume((int) $pending['id']);
-            throw new HttpException('Too many incorrect attempts. Request a new verification code.', 429, 'RATE_LIMITED');
-        }
-        if (!password_verify($code, (string) $pending['token_hash'])) {
-            $attempts = (int) $pending['attempts'] + 1;
-            if ($attempts >= $maxAttempts) {
-                self::consume((int) $pending['id']);
-                throw new HttpException('Too many incorrect attempts. Request a new verification code.', 429, 'RATE_LIMITED');
-            }
-            Database::execute(
-                'UPDATE ' . Schema::t('email_verification_tokens') . ' SET attempts = ? WHERE id = ?',
-                [$attempts, (int) $pending['id']],
+        // Return structured non-throwing failure from the transaction so atomic
+        // attempt increments and expiry invalidations commit instead of rolling back.
+        $outcome = Database::transaction(static function () use ($id, $code): array {
+            $pending = Database::fetchOne(
+                'SELECT * FROM ' . Schema::t('email_verification_tokens') . '
+                 WHERE user_id = ? AND token_type = "email_change" AND used_at IS NULL
+                 ORDER BY id DESC LIMIT 1 FOR UPDATE',
+                [$id],
             );
-            throw new HttpException('That code is incorrect. ' . ($maxAttempts - $attempts) . ' attempt(s) remain.', 422, 'INVALID_CODE');
-        }
-
-        $email = (string) $pending['pending_email'];
-        Database::transaction(static function () use ($pending, $id, $email, $maxAttempts): void {
-            $locked = Database::fetchOne(
-                'SELECT * FROM ' . Schema::t('email_verification_tokens') . ' WHERE id = ? FOR UPDATE',
-                [(int) $pending['id']],
-            );
-            if (
-                !$locked
-                || !empty($locked['used_at'])
-                || !hash_equals((string) $pending['token_hash'], (string) $locked['token_hash'])
-                || strtotime((string) $locked['expires_at']) < time()
-                || (int) $locked['attempts'] >= $maxAttempts
-            ) {
-                throw new HttpException('That verification code expired or was already used. Request a new one.', 422, 'VERIFICATION_EXPIRED');
+            if (!$pending) {
+                return [
+                    'ok' => false,
+                    'status' => 422,
+                    'code' => 'VERIFICATION_MISSING',
+                    'message' => 'Request a new email verification code first.',
+                ];
             }
 
-            self::assertEmailAvailable($email, $id);
+            $tokenId = (int) $pending['id'];
+            $maxAttempts = max(1, (int) $pending['max_attempts']);
+
+            if (strtotime((string) $pending['expires_at']) < time()) {
+                self::consume($tokenId);
+                return [
+                    'ok' => false,
+                    'status' => 422,
+                    'code' => 'VERIFICATION_EXPIRED',
+                    'message' => 'That verification code expired. Request a new one.',
+                ];
+            }
+
+            if ((int) $pending['attempts'] >= $maxAttempts) {
+                self::consume($tokenId);
+                return [
+                    'ok' => false,
+                    'status' => 429,
+                    'code' => 'RATE_LIMITED',
+                    'message' => 'Too many incorrect attempts. Request a new verification code.',
+                ];
+            }
+
+            if (!password_verify($code, (string) $pending['token_hash'])) {
+                $nextAttempts = (int) $pending['attempts'] + 1;
+                if ($nextAttempts >= $maxAttempts) {
+                    Database::execute(
+                        'UPDATE ' . Schema::t('email_verification_tokens') . '
+                         SET attempts = attempts + 1, used_at = NOW(), active_pending_email = NULL
+                         WHERE id = ? AND used_at IS NULL',
+                        [$tokenId],
+                    );
+                    return [
+                        'ok' => false,
+                        'status' => 429,
+                        'code' => 'RATE_LIMITED',
+                        'message' => 'Too many incorrect attempts. Request a new verification code.',
+                    ];
+                }
+
+                Database::execute(
+                    'UPDATE ' . Schema::t('email_verification_tokens') . '
+                     SET attempts = attempts + 1
+                     WHERE id = ? AND used_at IS NULL',
+                    [$tokenId],
+                );
+                return [
+                    'ok' => false,
+                    'status' => 422,
+                    'code' => 'INVALID_CODE',
+                    'message' => 'That code is incorrect. ' . ($maxAttempts - $nextAttempts) . ' attempt(s) remain.',
+                ];
+            }
+
+            $email = strtolower(trim((string) $pending['pending_email']));
+            try {
+                self::assertEmailAvailable($email, $id, true);
+            } catch (HttpException $conflict) {
+                return [
+                    'ok' => false,
+                    'status' => $conflict->status(),
+                    'code' => $conflict->errorCode(),
+                    'message' => $conflict->getMessage(),
+                ];
+            }
+
             $consumed = Database::execute(
                 'UPDATE ' . Schema::t('email_verification_tokens') . '
-                 SET used_at = NOW() WHERE id = ? AND used_at IS NULL',
-                [(int) $pending['id']],
+                 SET used_at = NOW(), active_pending_email = NULL, attempts = attempts + 1
+                 WHERE id = ? AND used_at IS NULL',
+                [$tokenId],
             );
             if ($consumed !== 1) {
-                throw new HttpException('That verification code was already used. Request a new one.', 422, 'VERIFICATION_EXPIRED');
+                return [
+                    'ok' => false,
+                    'status' => 422,
+                    'code' => 'VERIFICATION_EXPIRED',
+                    'message' => 'That verification code was already used. Request a new one.',
+                ];
+            }
+
+            try {
+                Database::execute(
+                    'UPDATE ' . Schema::t('users') . '
+                     SET email = ?, email_verified = 1, email_verified_at = NOW() WHERE id = ?',
+                    [$email, $id],
+                );
+            } catch (PDOException $error) {
+                if ((string) $error->getCode() === '23000') {
+                    throw new HttpException('That email address is already in use.', 409, 'CONFLICT');
+                }
+                throw $error;
             }
 
             Database::execute(
-                'UPDATE ' . Schema::t('users') . '
-                 SET email = ?, email_verified = 1, email_verified_at = NOW() WHERE id = ?',
-                [$email, $id],
-            );
-            Database::execute(
                 'UPDATE ' . Schema::t('password_reset_tokens') . '
-                 SET consumed_at = NOW()
+                 SET otp_hash = NULL, reset_token_hash = NULL, consumed_at = NOW()
                  WHERE user_id = ? AND channel = "email"
                    AND consumed_at IS NULL AND reset_completed_at IS NULL',
                 [$id],
             );
+
+            return ['ok' => true, 'email' => $email];
         });
 
+        if (!$outcome['ok']) {
+            throw new HttpException($outcome['message'], (int) $outcome['status'], (string) $outcome['code']);
+        }
+
+        $email = (string) $outcome['email'];
         $fresh = self::loadAccount($id);
         $mapped = Users::mapUser($fresh);
         Auth::audit(
@@ -236,14 +324,13 @@ final class AccountEmailVerificationService
         return $account;
     }
 
-    private static function assertEmailAvailable(string $email, int $id): void
+    private static function assertEmailAvailable(string $email, int $id, bool $forUpdate = false): void
     {
-        $account = Database::fetchOne(
-            'SELECT id FROM ' . Schema::t('users') . '
+        $sql = 'SELECT id FROM ' . Schema::t('users') . '
              WHERE LOWER(email) = ? AND id <> ?
-               AND (role = "admin" OR deleted_at IS NULL) LIMIT 1',
-            [$email, $id],
-        );
+               AND (role = "admin" OR deleted_at IS NULL) LIMIT 1'
+            . ($forUpdate ? ' FOR UPDATE' : '');
+        $account = Database::fetchOne($sql, [$email, $id]);
         if ($account) {
             throw new HttpException('That email address is already in use.', 409, 'CONFLICT');
         }
@@ -252,7 +339,8 @@ final class AccountEmailVerificationService
     private static function consume(int $id): void
     {
         Database::execute(
-            'UPDATE ' . Schema::t('email_verification_tokens') . ' SET used_at = NOW()
+            'UPDATE ' . Schema::t('email_verification_tokens') . '
+             SET used_at = NOW(), active_pending_email = NULL
              WHERE id = ? AND used_at IS NULL',
             [$id],
         );

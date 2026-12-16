@@ -505,6 +505,7 @@ final class SalesController
             'Completed' => 'completed',
             'Paid' => 'completed',
             'Pending' => 'pending',
+            'Cancelled' => 'cancelled',
             'Refunded' => 'refunded',
             'Void' => 'void',
         ];

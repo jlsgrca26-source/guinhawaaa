@@ -49,6 +49,15 @@ if (\Guinhawa\Auth::user()) {
         </p>
       </div>
 
+      <div class="resend-row" id="recoveryModeRow" style="margin:0 0 18px;justify-content:flex-start;gap:16px">
+        <button class="resend-button" id="modeEmailBtn" type="button" aria-pressed="true" style="font-weight:700;text-decoration:underline">
+          <i class="bi bi-envelope" aria-hidden="true"></i> Email code
+        </button>
+        <button class="resend-button" id="modeStaffBtn" type="button" aria-pressed="false">
+          <i class="bi bi-person-badge" aria-hidden="true"></i> Staff reset code
+        </button>
+      </div>
+
       <!-- Step 1: registered email -->
       <form class="login-form" id="emailForm" novalidate>
         <span class="step-tag"><i class="bi bi-envelope" aria-hidden="true"></i> 1 of 3 &middot; Email</span>
@@ -228,6 +237,120 @@ if (\Guinhawa\Auth::user()) {
         <p class="form-status" id="passwordStatus" role="status" aria-live="polite"></p>
       </form>
 
+      <!-- Staff Step 1: request reset code from Administrator (no email required) -->
+      <form class="login-form is-hidden" id="staffRequestForm" novalidate>
+        <span class="step-tag"><i class="bi bi-person-badge" aria-hidden="true"></i> 1 of 3 &middot; Staff account</span>
+
+        <div class="field" data-field="staffIdentifier">
+          <label class="field__label" for="staffIdentifier">Username, Staff ID, or verified email</label>
+          <div class="field__control">
+            <span class="field__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3.6"/>
+                <path d="M4.7 20a7.3 7.3 0 0 1 14.6 0"/>
+              </svg>
+            </span>
+            <input
+              class="field__input"
+              id="staffIdentifier"
+              name="staffIdentifier"
+              type="text"
+              placeholder="e.g. STF-001 or username"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            >
+          </div>
+          <p class="field__error" id="staffIdentifier-error" role="alert"></p>
+        </div>
+
+        <button class="login-button" id="staffRequestButton" type="submit">
+          <span class="login-button__spinner" aria-hidden="true"></span>
+          <span class="login-button__label">Request reset code</span>
+          <svg class="login-button__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4.5 12h15"/>
+            <path d="M13.5 6l6 6-6 6"/>
+          </svg>
+        </button>
+
+        <div class="resend-row">
+          <button class="resend-button" id="haveStaffCodeButton" type="button">I already have a code</button>
+        </div>
+
+        <p class="form-status" id="staffRequestStatus" role="status" aria-live="polite"></p>
+      </form>
+
+      <!-- Staff Step 2: enter one-time code issued by Administrator -->
+      <form class="login-form is-hidden" id="staffCodeForm" novalidate>
+        <span class="step-tag"><i class="bi bi-shield-lock" aria-hidden="true"></i> 2 of 3 &middot; Reset code</span>
+
+        <div class="field" data-field="staffCodeIdentifier">
+          <label class="field__label" for="staffCodeIdentifier">Username, Staff ID, or email</label>
+          <div class="field__control">
+            <span class="field__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3.6"/>
+                <path d="M4.7 20a7.3 7.3 0 0 1 14.6 0"/>
+              </svg>
+            </span>
+            <input
+              class="field__input"
+              id="staffCodeIdentifier"
+              name="staffCodeIdentifier"
+              type="text"
+              placeholder="e.g. STF-001 or username"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            >
+          </div>
+          <p class="field__error" id="staffCodeIdentifier-error" role="alert"></p>
+        </div>
+
+        <div class="field" data-field="staffCode">
+          <label class="field__label" for="staffCode">One-time code from Admin</label>
+          <div class="field__control">
+            <span class="field__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="8" cy="12" r="3.4"/>
+                <path d="M11.4 12H21"/>
+                <path d="M18 12v2.6"/>
+                <path d="M15.4 12v1.8"/>
+              </svg>
+            </span>
+            <input
+              class="field__input otp-input"
+              id="staffCode"
+              name="staffCode"
+              type="text"
+              placeholder="XXXX-XXXX"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="12"
+              required
+            >
+          </div>
+          <p class="field__error" id="staffCode-error" role="alert"></p>
+        </div>
+
+        <button class="login-button" id="staffVerifyButton" type="submit">
+          <span class="login-button__spinner" aria-hidden="true"></span>
+          <span class="login-button__label">Verify code</span>
+          <svg class="login-button__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4.5 12h15"/>
+            <path d="M13.5 6l6 6-6 6"/>
+          </svg>
+        </button>
+
+        <div class="resend-row">
+          <button class="resend-button" id="backToStaffRequestButton" type="button">Request a new code</button>
+        </div>
+
+        <p class="form-status" id="staffCodeStatus" role="status" aria-live="polite"></p>
+      </form>
+
       <!-- Success -->
       <div class="is-hidden" id="successPanel">
         <div class="login-alert" style="margin-top:20px">
@@ -259,7 +382,7 @@ if (\Guinhawa\Auth::user()) {
     </section>
   </main>
 
-  <script src="../shared/js/store.js?v=20261216-1" defer></script>
-  <script src="js/forgot-password.js?v=forgot-simple-20261123" defer></script>
+  <script src="../shared/js/store.js?v=20261216-2" defer></script>
+  <script src="js/forgot-password.js?v=20261216-3" defer></script>
 </body>
 </html>

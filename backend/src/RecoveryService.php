@@ -27,7 +27,7 @@ final class RecoveryService
     public const REQUEST_WINDOW_SECONDS = 900;
 
     private const GENERIC_MESSAGE
-        = 'If that email is registered, a reset code is on its way.';
+        = 'If an eligible account is associated with this email address, you will receive a recovery code shortly.';
 
     /**
      * @return array{ok: bool, message: string, retry_after?: int}
@@ -38,6 +38,13 @@ final class RecoveryService
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['ok' => false, 'message' => 'Enter a valid email address.'];
+        }
+
+        if (!Mailer::isConfigured()) {
+            return [
+                'ok' => false,
+                'message' => 'Email password recovery is currently unavailable. Ask an Administrator to configure SMTP in Settings, or use "Staff reset code" instead.',
+            ];
         }
 
         $cooldown = self::resendAvailableIn();
@@ -52,36 +59,38 @@ final class RecoveryService
         }
 
         if (self::tooManyRequests($ip)) {
+            $_SESSION['auth_otp_last_sent'] = time();
             return ['ok' => true, 'message' => self::GENERIC_MESSAGE];
         }
 
         $account = self::findRecoverableAccount($email);
         if (!$account) {
-            // Same shape and roughly the same timing for unknown addresses.
+            // Same shape, session cooldown, and timing to prevent account enumeration.
+            unset(
+                $_SESSION['auth_pwd_reset_request_id'],
+                $_SESSION['auth_pwd_reset_email'],
+                $_SESSION['auth_pwd_reset_token'],
+            );
+            $_SESSION['auth_otp_last_sent'] = time();
             usleep(random_int(120000, 260000));
             return ['ok' => true, 'message' => self::GENERIC_MESSAGE];
         }
 
         $otp = (string) random_int(100000, 999999);
         $expiresAt = date('Y-m-d H:i:s', time() + self::OTP_TTL_SECONDS);
-        $linkToken = bin2hex(random_bytes(32));
-        $linkExpiresAt = date('Y-m-d H:i:s', time() + self::LINK_TTL_SECONDS);
-        $link = self::resetLink($linkToken);
 
-        // Capture the new row id before the transaction commits: MySQL's PDO
-        // driver resets lastInsertId() on commit.
+        // Capture the new row id before the transaction commits and release DB
+        // locks before performing any outbound SMTP network call.
         $requestId = Database::transaction(static function () use (
             $account,
             $email,
             $otp,
             $expiresAt,
-            $linkToken,
-            $linkExpiresAt,
             $ip,
         ): int {
             Database::execute(
                 'UPDATE ' . Schema::t('password_reset_tokens') . '
-                 SET consumed_at = NOW()
+                 SET otp_hash = NULL, consumed_at = NOW(), reset_token_hash = NULL
                  WHERE user_id = ? AND channel = "email"
                    AND consumed_at IS NULL AND reset_completed_at IS NULL',
                 [$account['id']],
@@ -91,14 +100,12 @@ final class RecoveryService
                 'INSERT INTO ' . Schema::t('password_reset_tokens') . '
                     (user_id, email, channel, otp_hash, reset_token_hash,
                      expires_at, token_expires_at, requested_ip)
-                 VALUES (?, ?, "email", ?, ?, ?, ?, ?)',
+                 VALUES (?, ?, "email", ?, NULL, ?, NULL, ?)',
                 [
                     $account['id'],
                     $email,
                     password_hash($otp, PASSWORD_DEFAULT),
-                    hash('sha256', $linkToken),
                     $expiresAt,
-                    $linkExpiresAt,
                     substr($ip, 0, 45),
                 ],
             );
@@ -109,18 +116,34 @@ final class RecoveryService
         try {
             Mailer::send(
                 $email,
-                'Reset your Guinhawa password',
-                self::otpEmailHtml($otp, $account['roleLabel'], $link),
-                self::otpEmailText($otp, $account['roleLabel'], $link),
+                'Your Guinhawa password reset code',
+                self::otpEmailHtml($otp, $account['roleLabel']),
+                self::otpEmailText($otp, $account['roleLabel']),
             );
         } catch (\Throwable $error) {
-            error_log('[guinhawa] Password reset email could not be sent: ' . $error->getMessage());
+            $category = $error instanceof MailDeliveryException ? $error->deliveryCode() : 'SEND_FAILED';
+            error_log('[guinhawa] Password reset email failed (' . $category . '): ' . $error->getMessage());
             Database::execute(
-                'UPDATE ' . Schema::t('password_reset_tokens') . ' SET consumed_at = NOW() WHERE id = ?',
+                'UPDATE ' . Schema::t('password_reset_tokens') . '
+                 SET otp_hash = NULL, consumed_at = NOW(), reset_token_hash = NULL
+                 WHERE id = ?',
                 [$requestId],
             );
-            // The generic response is deliberate: reporting delivery failure
-            // here would reveal whether the address belongs to an account.
+            unset(
+                $_SESSION['auth_pwd_reset_request_id'],
+                $_SESSION['auth_pwd_reset_email'],
+                $_SESSION['auth_pwd_reset_token'],
+            );
+            $_SESSION['auth_otp_last_sent'] = time();
+
+            Auth::audit(
+                $account['actor'],
+                'Password Reset Email Failed',
+                'Outbound SMTP delivery failed (' . $category . '); issued OTP was invalidated.',
+                $account['code'],
+            );
+
+            // Preserve enumeration protection publicly while leaving zero usable challenge.
             return ['ok' => true, 'message' => self::GENERIC_MESSAGE];
         }
 
@@ -186,64 +209,99 @@ final class RecoveryService
             return ['ok' => false, 'error' => 'Enter the 6-digit code from the email.'];
         }
 
-        $request = self::pendingRequest();
-        if (!$request || !$request['otp_hash']) {
+        $requestId = (int) ($_SESSION['auth_pwd_reset_request_id'] ?? 0);
+        if ($requestId <= 0) {
             return ['ok' => false, 'error' => 'Request a new verification code.'];
         }
 
-        if (strtotime((string) $request['expires_at']) < time()) {
-            Database::execute(
-                'UPDATE ' . Schema::t('password_reset_tokens') . ' SET consumed_at = NOW() WHERE id = ?',
-                [(int) $request['id']],
-            );
-            return ['ok' => false, 'error' => 'That code has expired. Request a new code.'];
-        }
+        $sessionEmail = strtolower(trim((string) ($_SESSION['auth_pwd_reset_email'] ?? '')));
 
-        if ((int) $request['attempts'] >= (int) $request['max_attempts']) {
-            Database::execute(
-                'UPDATE ' . Schema::t('password_reset_tokens') . ' SET consumed_at = NOW() WHERE id = ?',
-                [(int) $request['id']],
+        $result = Database::transaction(static function () use ($requestId, $code, $sessionEmail): array {
+            $request = Database::fetchOne(
+                'SELECT * FROM ' . Schema::t('password_reset_tokens') . '
+                 WHERE id = ? AND channel = "email"
+                 LIMIT 1 FOR UPDATE',
+                [$requestId],
             );
-            return ['ok' => false, 'error' => 'Too many incorrect attempts. Request a new code.'];
-        }
 
-        if (!password_verify($code, (string) $request['otp_hash'])) {
-            $attempts = (int) $request['attempts'] + 1;
-            Database::execute(
+            if (
+                !$request
+                || $request['consumed_at'] !== null
+                || $request['reset_completed_at'] !== null
+                || !$request['otp_hash']
+            ) {
+                return ['ok' => false, 'error' => 'Request a new verification code.'];
+            }
+
+            if ($sessionEmail !== '' && strtolower((string) ($request['email'] ?? '')) !== $sessionEmail) {
+                return ['ok' => false, 'error' => 'Request a new verification code.'];
+            }
+
+            if (strtotime((string) $request['expires_at']) < time()) {
+                Database::execute(
+                    'UPDATE ' . Schema::t('password_reset_tokens') . '
+                     SET otp_hash = NULL, consumed_at = NOW() WHERE id = ?',
+                    [(int) $request['id']],
+                );
+                return ['ok' => false, 'error' => 'That code has expired. Request a new code.'];
+            }
+
+            $maxAttempts = max(1, (int) $request['max_attempts']);
+            if ((int) $request['attempts'] >= $maxAttempts) {
+                Database::execute(
+                    'UPDATE ' . Schema::t('password_reset_tokens') . '
+                     SET otp_hash = NULL, consumed_at = NOW() WHERE id = ?',
+                    [(int) $request['id']],
+                );
+                return ['ok' => false, 'error' => 'Too many incorrect attempts. Request a new code.'];
+            }
+
+            if (!password_verify($code, (string) $request['otp_hash'])) {
+                $nextAttempts = (int) $request['attempts'] + 1;
+                Database::execute(
+                    'UPDATE ' . Schema::t('password_reset_tokens') . '
+                     SET attempts = attempts + 1,
+                         consumed_at = CASE WHEN attempts + 1 >= max_attempts THEN NOW() ELSE consumed_at END,
+                         otp_hash = CASE WHEN attempts + 1 >= max_attempts THEN NULL ELSE otp_hash END
+                     WHERE id = ? AND consumed_at IS NULL',
+                    [(int) $request['id']],
+                );
+
+                $remaining = max(0, $maxAttempts - $nextAttempts);
+                return [
+                    'ok' => false,
+                    'error' => $remaining > 0
+                        ? 'That code is incorrect. ' . $remaining . ' attempt(s) remaining.'
+                        : 'Too many incorrect attempts. Request a new code.',
+                ];
+            }
+
+            $token = bin2hex(random_bytes(32));
+            $consumed = Database::execute(
                 'UPDATE ' . Schema::t('password_reset_tokens') . '
-                 SET attempts = ?, consumed_at = CASE WHEN ? >= max_attempts THEN NOW() ELSE consumed_at END
-                 WHERE id = ?',
-                [$attempts, $attempts, (int) $request['id']],
+                 SET otp_hash = NULL, consumed_at = NOW(), attempts = attempts + 1,
+                     reset_token_hash = ?, token_expires_at = ?
+                 WHERE id = ? AND consumed_at IS NULL AND reset_completed_at IS NULL',
+                [
+                    hash('sha256', $token),
+                    date('Y-m-d H:i:s', time() + self::TOKEN_TTL_SECONDS),
+                    (int) $request['id'],
+                ],
             );
 
-            $remaining = max(0, (int) $request['max_attempts'] - $attempts);
-            return [
-                'ok' => false,
-                'error' => $remaining > 0
-                    ? 'That code is incorrect. ' . $remaining . ' attempt(s) remaining.'
-                    : 'Too many incorrect attempts. Request a new code.',
-            ];
+            if ($consumed !== 1) {
+                return ['ok' => false, 'error' => 'That code has already been used. Request a new code.'];
+            }
+
+            return ['ok' => true, 'token' => $token, 'request_id' => (int) $request['id']];
+        });
+
+        if (!$result['ok']) {
+            return ['ok' => false, 'error' => $result['error']];
         }
 
-        $token = bin2hex(random_bytes(32));
-        $consumed = Database::execute(
-            'UPDATE ' . Schema::t('password_reset_tokens') . '
-             SET otp_hash = NULL, consumed_at = NOW(), attempts = attempts + 1,
-                 reset_token_hash = ?, token_expires_at = ?
-             WHERE id = ? AND consumed_at IS NULL',
-            [
-                hash('sha256', $token),
-                date('Y-m-d H:i:s', time() + self::TOKEN_TTL_SECONDS),
-                (int) $request['id'],
-            ],
-        );
-
-        if ($consumed !== 1) {
-            return ['ok' => false, 'error' => 'That code has already been used. Request a new code.'];
-        }
-
-        $_SESSION['auth_pwd_reset_token'] = $token;
-        $_SESSION['auth_pwd_reset_request_id'] = (int) $request['id'];
+        $_SESSION['auth_pwd_reset_token'] = $result['token'];
+        $_SESSION['auth_pwd_reset_request_id'] = $result['request_id'];
 
         return ['ok' => true];
     }
@@ -268,42 +326,42 @@ final class RecoveryService
             return ['ok' => false, 'error' => $error->getMessage()];
         }
 
-        $request = Database::fetchOne(
-            'SELECT * FROM ' . Schema::t('password_reset_tokens') . '
-             WHERE reset_token_hash = ? AND reset_completed_at IS NULL
-             LIMIT 1',
-            [hash('sha256', $token)],
-        );
+        $tokenHash = hash('sha256', $token);
+        $expectedRequestId = (int) ($_SESSION['auth_pwd_reset_request_id'] ?? 0);
 
-        if (!$request) {
-            return ['ok' => false, 'error' => 'Your reset session expired. Start the process again.'];
-        }
-        if (empty($request['token_expires_at']) || strtotime((string) $request['token_expires_at']) < time()) {
-            Database::execute(
-                'UPDATE ' . Schema::t('password_reset_tokens') . '
-                 SET reset_completed_at = NOW(), reset_token_hash = NULL WHERE id = ?',
-                [(int) $request['id']],
+        $outcome = Database::transaction(static function () use ($tokenHash, $expectedRequestId, $newPassword): array {
+            $request = Database::fetchOne(
+                'SELECT * FROM ' . Schema::t('password_reset_tokens') . '
+                 WHERE reset_token_hash = ? AND reset_completed_at IS NULL
+                 LIMIT 1 FOR UPDATE',
+                [$tokenHash],
             );
-            unset($_SESSION['auth_pwd_reset_token']);
-            return ['ok' => false, 'error' => 'Your reset session expired. Start the process again.'];
-        }
 
-        $account = Database::fetchOne(
-            'SELECT * FROM ' . Schema::t('users') . ' WHERE id = ? LIMIT 1',
-            [(int) $request['user_id']],
-        );
+            if (!$request || ($expectedRequestId > 0 && (int) $request['id'] !== $expectedRequestId)) {
+                return ['ok' => false, 'expired' => false, 'error' => 'Your reset session expired. Start the process again.'];
+            }
+            if (empty($request['token_expires_at']) || strtotime((string) $request['token_expires_at']) < time()) {
+                Database::execute(
+                    'UPDATE ' . Schema::t('password_reset_tokens') . '
+                     SET reset_completed_at = NOW(), reset_token_hash = NULL, otp_hash = NULL WHERE id = ?',
+                    [(int) $request['id']],
+                );
+                return ['ok' => false, 'expired' => true, 'error' => 'Your reset session expired. Start the process again.'];
+            }
 
-        if (!$account) {
-            return ['ok' => false, 'error' => 'That account no longer exists.'];
-        }
-        if (password_verify($newPassword, (string) $account['password_hash'])) {
-            return ['ok' => false, 'error' => 'Choose a password that is different from your current password.'];
-        }
+            $account = Database::fetchOne(
+                'SELECT * FROM ' . Schema::t('users') . ' WHERE id = ? LIMIT 1 FOR UPDATE',
+                [(int) $request['user_id']],
+            );
 
-        $id = (int) $account['id'];
-        $sessionType = Users::sessionType($account);
+            if (!$account || ($account['status'] ?? '') !== 'active' || !empty($account['deleted_at'])) {
+                return ['ok' => false, 'expired' => true, 'error' => 'That account is no longer eligible for password recovery.'];
+            }
+            if (password_verify($newPassword, (string) $account['password_hash'])) {
+                return ['ok' => false, 'expired' => false, 'error' => 'Choose a password that is different from your current password.'];
+            }
 
-        Database::transaction(static function () use ($id, $newPassword, $request): void {
+            $id = (int) $account['id'];
             Database::execute(
                 'UPDATE ' . Schema::t('users') . '
                  SET password_hash = ?, must_change_password = 0, temp_password_expires_at = NULL,
@@ -314,11 +372,26 @@ final class RecoveryService
 
             Database::execute(
                 'UPDATE ' . Schema::t('password_reset_tokens') . '
-                 SET reset_completed_at = NOW(), reset_token_hash = NULL
-                 WHERE id = ?',
-                [(int) $request['id']],
+                 SET otp_hash = NULL, reset_token_hash = NULL,
+                     consumed_at = COALESCE(consumed_at, NOW()),
+                     reset_completed_at = NOW()
+                 WHERE user_id = ? AND reset_completed_at IS NULL',
+                [$id],
             );
+
+            return ['ok' => true, 'account' => $account];
         });
+
+        if (!$outcome['ok']) {
+            if (!empty($outcome['expired'])) {
+                unset($_SESSION['auth_pwd_reset_token']);
+            }
+            return ['ok' => false, 'error' => $outcome['error']];
+        }
+
+        $account = $outcome['account'];
+        $id = (int) $account['id'];
+        $sessionType = Users::sessionType($account);
 
         Auth::invalidateSessions($sessionType, $id);
 
@@ -490,7 +563,12 @@ final class RecoveryService
     {
         $admin = Database::fetchOne(
             'SELECT * FROM ' . Schema::t('users') . '
-             WHERE role = "admin" AND LOWER(email) = ? AND email_verified = 1 AND id = 1 LIMIT 1',
+             WHERE role = "admin"
+               AND LOWER(email) = ?
+               AND email_verified = 1
+               AND status = "active"
+               AND deleted_at IS NULL
+             LIMIT 1',
             [$email],
         );
         if ($admin) {
@@ -562,38 +640,35 @@ final class RecoveryService
         return (int) ($row['total'] ?? 0) >= self::MAX_REQUESTS_PER_WINDOW;
     }
 
-    private static function otpEmailHtml(string $otp, string $roleLabel, string $link): string
+    private static function otpEmailHtml(string $otp, string $roleLabel): string
     {
-        $safeOtp = htmlspecialchars($otp, ENT_QUOTES, 'UTF-8');
-        $safeLink = htmlspecialchars($link, ENT_QUOTES, 'UTF-8');
+        $spacedOtp = implode(' ', str_split($otp));
+        $safeOtp = htmlspecialchars($spacedOtp, ENT_QUOTES, 'UTF-8');
         $role = htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8');
 
         return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:540px;margin:0 auto;color:#10271b;background:#f4f7f4;padding:24px">'
-            . '<div style="background:#003d26;color:#ffffff;padding:24px;border-radius:16px 16px 0 0">'
-            . '<p style="margin:0;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#c5e8d4">Guinhawa Agri-Poultry Supply</p>'
-            . '<h1 style="margin:8px 0 0;font-size:22px">Reset your password</h1></div>'
-            . '<div style="background:#ffffff;border:1px solid #e2ebe4;border-top:0;padding:28px;border-radius:0 0 16px 16px">'
-            . '<p style="margin-top:0">A password reset was requested for your ' . $role . ' account.</p>'
-            . '<p style="margin:24px 0;text-align:center">'
-            . '<a href="' . $safeLink . '" style="display:inline-block;background:#166534;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 24px;border-radius:10px">'
-            . 'Reset my password</a></p>'
-            . '<p>This secure link expires in <strong>1 hour</strong> and works only once.</p>'
-            . '<p>If the button does not open, copy this address into your browser:</p>'
-            . '<p style="word-break:break-all;font-size:13px;color:#166534">' . $safeLink . '</p>'
-            . '<p style="margin-top:24px">Prefer a code? Enter <strong style="font-size:22px;letter-spacing:4px;color:#168b4d">'
-            . $safeOtp . '</strong> on the Forgot Password page. The code expires in 5 minutes and allows 5 attempts.</p>'
-            . '<p style="color:#61796b;font-size:13px">If you did not request this, no action is needed and you can ignore this email.</p>'
-            . '<p style="color:#8aa294;font-size:12px">Guinhawa Agri-Poultry Supply will never ask you to share this link or code.</p>'
+            . '<div style="background:#a7e3be;color:#082718;padding:22px 24px;border-radius:16px 16px 0 0">'
+            . '<p style="margin:0;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#114229;font-weight:700">Guinhawa Agri-Poultry Supply</p>'
+            . '<h1 style="margin:8px 0 0;font-size:22px;color:#082718">Password reset code</h1></div>'
+            . '<div style="background:#1c2521;border:1px solid #2b3b34;border-top:0;padding:28px;border-radius:0 0 16px 16px;color:#e8f2ec">'
+            . '<p style="margin-top:0;color:#d6e4dc">A password reset was requested for your ' . $role . ' account.</p>'
+            . '<p style="margin:26px 0;text-align:center">'
+            . '<span style="display:inline-block;font-size:32px;font-weight:700;letter-spacing:6px;color:#52c788">'
+            . $safeOtp . '</span></p>'
+            . '<p style="color:#d6e4dc">Enter this code on the Forgot Password page.<br>'
+            . 'It expires in <strong>5 minutes</strong> and works only once.</p>'
+            . '<p style="color:#9db0a6;font-size:13px">You have 5 attempts. If you did not request this, no action is needed and you can ignore this email.</p>'
+            . '<p style="color:#788c82;font-size:12px">Guinhawa Agri-Poultry Supply will never ask you to share this code.</p>'
             . '</div></div>';
     }
 
-    private static function otpEmailText(string $otp, string $roleLabel, string $link): string
+    private static function otpEmailText(string $otp, string $roleLabel): string
     {
         return "Guinhawa Agri-Poultry Supply\n\n"
-            . "Password reset for your {$roleLabel} account\n\n"
-            . "Open this secure link to choose a new password (expires in 1 hour, works once):\n{$link}\n\n"
-            . "Or enter this verification code on the Forgot Password page: {$otp}\n"
-            . "The code expires in 5 minutes and allows 5 attempts.\n"
+            . "Password reset code for your {$roleLabel} account\n\n"
+            . "Your 6-digit verification code: {$otp}\n\n"
+            . "Enter this code on the Forgot Password page.\n"
+            . "It expires in 5 minutes, allows 5 attempts, and works only once.\n"
             . "If you did not request this, no action is needed.\n";
     }
 }

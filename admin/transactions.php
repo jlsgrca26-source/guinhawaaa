@@ -82,6 +82,7 @@
               <option value="">All statuses</option>
               <option value="Completed">Completed</option>
               <option value="Pending">Pending</option>
+              <option value="Cancelled">Cancelled</option>
               <option value="Refunded">Refunded</option>
               <option value="Void">Void</option>
             </select>
@@ -176,6 +177,6 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/transactions.js?v=20261216-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/transactions.js?v=20261216-2')) ?>" defer></script>
 </body>
 </html>

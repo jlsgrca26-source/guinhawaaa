@@ -202,6 +202,7 @@ final class StateRepository
                         WHEN "completed" THEN "Paid"
                         WHEN "paid" THEN "Paid"
                         WHEN "pending" THEN "Pending"
+                        WHEN "cancelled" THEN "Cancelled"
                         WHEN "refunded" THEN "Refunded"
                         WHEN "void" THEN "Void"
                         ELSE status

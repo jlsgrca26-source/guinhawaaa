@@ -984,10 +984,13 @@
   /* --------------------- Staff password recovery ------------------------- */
 
   function postPublic(path, body) {
+    var headers = { "Content-Type": "application/json", Accept: "application/json" };
+    var token = getToken();
+    if (token) headers["X-CSRF-Token"] = token;
     return fetch(API_BASE + path, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: headers,
       body: JSON.stringify(body || {}),
     })
       .then(function (response) {
@@ -1924,15 +1927,27 @@
   }
 
   function saveMailSettings(values) {
-    var result = api("PUT", "/settings/mail", {
+    var payload = {
+      host: values.host || "",
+      port: values.port ? Number(values.port) : undefined,
+      encryption: values.encryption || "",
+      authType: values.authType || "",
       username: values.username,
       password: values.password || "",
       fromEmail: values.fromEmail || values.username,
       fromName: values.fromName || "",
-    });
+      allowUnverified: Boolean(values.allowUnverified),
+    };
+    var result = api("PUT", "/settings/mail", payload);
     if (!result.ok) {
       handleUnauthorized(result);
-      return { ok: false, message: result.message, mail: null };
+      return {
+        ok: false,
+        status: result.status,
+        errorCode: (result.data && result.data.code) || "",
+        message: result.message,
+        mail: (result.data && result.data.mail) || null,
+      };
     }
     return {
       ok: true,
@@ -1941,18 +1956,27 @@
     };
   }
 
-  function sendTestMail(to) {
-    var result = api("POST", "/settings/mail/test", { to: to || "" });
+  function sendTestMail(toOrOptions) {
+    var payload = typeof toOrOptions === "string"
+      ? { to: toOrOptions || "" }
+      : Object.assign({ to: "" }, toOrOptions || {});
+    var result = api("POST", "/settings/mail/test", payload);
     if (!result.ok) {
       handleUnauthorized(result);
       return {
         ok: false,
+        status: result.status,
+        errorCode: (result.data && result.data.code) || "",
+        retryAfter: Number((result.data && result.data.retryAfter) || 0),
         message: result.message,
-        test: result.data.test || { sent: false, error: result.message },
+        mail: (result.data && result.data.mail) || null,
+        test: (result.data && result.data.test) || { sent: false, error: result.message },
       };
     }
     return {
       ok: true,
+      retryAfter: Number((result.data && result.data.retryAfter) || (result.data.test && result.data.test.retryAfter) || 0),
+      mail: (result.data && result.data.mail) || (result.data.test && result.data.test.mail) || null,
       test: result.data.test || { sent: false, error: "The test email could not be sent." },
     };
   }

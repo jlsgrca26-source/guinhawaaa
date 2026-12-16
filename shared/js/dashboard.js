@@ -17,6 +17,7 @@
   var statusVariants = {
     Completed: "success",
     Pending: "warning",
+    Cancelled: "danger",
     Refunded: "neutral",
     Void: "danger",
   };

@@ -115,6 +115,38 @@
         </div>
       </section>
 
+      <section class="panel mb-3 d-none" id="resetRequestsPanel">
+        <div class="panel__header">
+          <div>
+            <h2 class="panel__title">
+              <i class="bi bi-key" aria-hidden="true"></i> Password reset requests
+              <span class="pill-count ms-2" id="resetRequestCount">0</span>
+            </h2>
+            <p class="panel__sub">
+              Staff members who used &ldquo;Staff reset code&rdquo; on the sign-in page wait here for a one-time reset code.
+              Codes expire after 1 hour and are shown only once.
+            </p>
+          </div>
+        </div>
+        <div class="panel__body panel__body--flush">
+          <div class="table-responsive">
+            <table class="table table-app" id="resetRequestsTable">
+              <thead>
+                <tr>
+                  <th>Staff member</th>
+                  <th>Role</th>
+                  <th>Requested</th>
+                  <th>Expires</th>
+                  <th>Status</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="resetRequestsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <section class="panel mb-3">
         <div class="panel__body panel__body--filters">
           <div class="filter-bar">
@@ -382,6 +414,6 @@
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/store.js?v=20261216-1')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/charts.js?v=reports-bi-20261201-9')) ?>" defer></script>
   <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/app.js?v=audit-fixes-20261201-8')) ?>" defer></script>
-  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/accounts.js?v=20261216-1')) ?>" defer></script>
+  <script src="<?= \Guinhawa\Web::e(\Guinhawa\Web::url('shared/js/accounts.js?v=20261216-2')) ?>" defer></script>
 </body>
 </html>

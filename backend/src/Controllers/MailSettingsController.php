@@ -22,10 +22,13 @@ final class MailSettingsController
         $actor = Auth::requireAdmin();
 
         $mail = MailSettings::save(Http::body(), $actor);
+        $verified = ($mail['verificationStatus'] ?? '') === MailSettings::STATUS_AUTH_VERIFIED;
 
         Http::json([
             'mail' => $mail,
-            'message' => 'Email delivery settings saved.',
+            'message' => $verified
+                ? 'SMTP settings verified and saved.'
+                : 'SMTP settings saved (unverified). Send a test email to confirm delivery.',
         ]);
     }
 
@@ -33,8 +36,19 @@ final class MailSettingsController
     {
         $actor = Auth::requireAdmin();
         $body = Http::body();
+        $hasCandidate = false;
+        foreach (['host', 'port', 'encryption', 'authType', 'auth_type', 'username', 'password', 'fromEmail', 'from_email'] as $key) {
+            if (array_key_exists($key, $body) && $body[$key] !== null && $body[$key] !== '') {
+                $hasCandidate = true;
+                break;
+            }
+        }
 
-        $result = MailSettings::sendTest((string) ($body['to'] ?? ''), $actor);
+        $result = MailSettings::sendTest(
+            (string) ($body['to'] ?? ''),
+            $actor,
+            $hasCandidate ? $body : null,
+        );
 
         Http::json(['test' => $result]);
     }

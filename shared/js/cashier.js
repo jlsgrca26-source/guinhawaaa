@@ -59,7 +59,12 @@
     receiptTitleId: "posReceiptTitle",
     receiptSubId: "posReceiptSub",
     receiptBodyId: "posReceiptBody",
+    receiptCancelId: "posCancelPendingReceipt",
     printReceiptId: "posPrintReceipt",
+    pendingBtnId: "posPendingBtn",
+    pendingCountId: "posPendingCount",
+    pendingModalId: "posPendingModal",
+    pendingListId: "posPendingList",
     emptyIcon: "bi bi-basket2",
     emptyText: "Tap a retail product from the catalog to start a sale.",
     onCartChange: function () {

@@ -387,8 +387,8 @@ final class AccountService
 
             Database::execute(
                 'UPDATE ' . Schema::t('email_verification_tokens') . '
-                 SET used_at = NOW()
-                 WHERE user_id = ? AND token_type = "activation" AND used_at IS NULL',
+                 SET used_at = NOW(), active_pending_email = NULL
+                 WHERE user_id = ? AND used_at IS NULL',
                 [$id],
             );
         });

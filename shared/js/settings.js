@@ -10,6 +10,14 @@
   if (!Store || !UI) return;
   var savedMailSender = "";
   var mailPasswordConfigured = false;
+  var mailTestCooldownTimer = null;
+  var mailRequestPending = false;
+  var MAIL_PROVIDER_PRESETS = {
+    gmail: { host: "smtp.gmail.com", port: 587, encryption: "tls" },
+    brevo: { host: "smtp-relay.brevo.com", port: 587, encryption: "tls" },
+    mailtrap: { host: "sandbox.smtp.mailtrap.io", port: 587, encryption: "tls" },
+    resend: { host: "smtp.resend.com", port: 587, encryption: "tls" },
+  };
   var GCASH_QR_MAX_BYTES = Math.floor(1.4 * 1024 * 1024);
   var gcashQrDraft = null;
   var gcashQrChanged = false;
@@ -1058,78 +1066,229 @@
     status.lastElementChild.textContent = message;
   }
 
-  function renderMailSettings() {
-    var result = Store.getMailSettings();
-    if (!result.ok || !result.mail) {
-      setMailStatus(result.message || "Email delivery settings could not be loaded.", "warning");
+  function detectMailPreset(host) {
+    var cleanHost = String(host || "").trim().toLowerCase();
+    var keys = Object.keys(MAIL_PROVIDER_PRESETS);
+    for (var i = 0; i < keys.length; i += 1) {
+      if (MAIL_PROVIDER_PRESETS[keys[i]].host === cleanHost) return keys[i];
+    }
+    return cleanHost ? "custom" : "gmail";
+  }
+
+  function setMailBadge(status) {
+    var badge = $("mailDeliveryBadge");
+    if (!badge) return;
+    if (status === "test_sent") {
+      badge.textContent = "Test email accepted";
+    } else if (status === "auth_verified") {
+      badge.textContent = "Auth verified";
+    } else if (status === "failed") {
+      badge.textContent = "Verification failed";
+    } else if (status === "unverified") {
+      badge.textContent = "Unverified";
+    } else if (status === "not_configured") {
+      badge.textContent = "Not configured";
+    } else {
+      badge.textContent = "Admin only";
+    }
+  }
+
+  function stopMailTestCooldown() {
+    if (mailTestCooldownTimer) {
+      window.clearInterval(mailTestCooldownTimer);
+      mailTestCooldownTimer = null;
+    }
+    var btn = $("testMailButton");
+    if (btn && !mailRequestPending) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-send" aria-hidden="true"></i> Send test email';
+    }
+  }
+
+  function startMailTestCooldown(seconds) {
+    if (mailTestCooldownTimer) {
+      window.clearInterval(mailTestCooldownTimer);
+      mailTestCooldownTimer = null;
+    }
+    var remaining = Math.max(0, Number(seconds) || 0);
+    var btn = $("testMailButton");
+    if (!btn) return;
+    if (remaining <= 0) {
+      if (!mailRequestPending) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-send" aria-hidden="true"></i> Send test email';
+      }
       return;
     }
 
-    var mail = result.mail;
+    var renderLabel = function (secs) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="bi bi-hourglass-split" aria-hidden="true"></i> Wait ' + secs + "s";
+    };
+    renderLabel(remaining);
+
+    mailTestCooldownTimer = window.setInterval(function () {
+      remaining -= 1;
+      if (remaining <= 0) {
+        stopMailTestCooldown();
+        return;
+      }
+      renderLabel(remaining);
+    }, 1000);
+  }
+
+  function applyMailState(mail) {
+    if (!mail) return;
+    var host = mail.host || "smtp.gmail.com";
+    var port = Number(mail.port) || 587;
+    var encryption = mail.encryption === "ssl" ? "ssl" : "tls";
+    var hasPass = mail.hasPassword === true || mail.passwordSet === true;
+
+    if ($("mailProviderPreset")) $("mailProviderPreset").value = detectMailPreset(host);
+    if ($("mailSmtpHost")) $("mailSmtpHost").value = host;
+    if ($("mailSmtpPort")) $("mailSmtpPort").value = String(port);
+    if ($("mailSmtpEncryption")) $("mailSmtpEncryption").value = encryption;
+
     $("mailSenderEmail").value = mail.username || "";
     savedMailSender = String(mail.username || "").trim().toLowerCase();
-    mailPasswordConfigured = mail.passwordSet === true;
+    mailPasswordConfigured = hasPass;
     $("mailAppPassword").value = "";
-    $("mailPasswordHelp").textContent = mail.passwordSet
-      ? "An App Password is saved. Leave this blank to keep it, or enter a new one to replace it."
-      : "Enter a Google App Password, not your regular Gmail password.";
+    $("mailPasswordHelp").textContent = hasPass
+      ? "An SMTP password is saved. Leave this blank to keep it (unless changing SMTP host or username)."
+      : "For Gmail, use a Google App Password rather than your account password. Saved credentials are never shown again.";
 
-    if (mail.passwordSet) {
-      setMailStatus("Sender is saved. Send a test email to its inbox to confirm delivery.", "success");
+    setMailBadge(mail.verificationStatus);
+    startMailTestCooldown(mail.retryAfter || 0);
+
+    var vs = mail.verificationStatus || (hasPass ? "unverified" : "not_configured");
+    if (vs === "test_sent") {
+      setMailStatus("SMTP is configured and accepted a test email" + (mail.lastTestAt ? " (" + mail.lastTestAt + ")" : "") + ".", "success");
+    } else if (vs === "auth_verified") {
+      setMailStatus("SMTP authentication succeeded. Send a test email to confirm outbound acceptance.", "success");
+    } else if (vs === "failed") {
+      var errLabel = mail.lastTestErrorCode ? "[" + mail.lastTestErrorCode + "] " : "";
+      setMailStatus(errLabel + (mail.lastTestMessage || "SMTP verification failed. Check credentials and server settings."), "danger");
+    } else if (vs === "unverified") {
+      setMailStatus("SMTP settings are saved but unverified. Save & verify or send a test email.", "warning");
     } else {
-      setMailStatus("Enter the sender Gmail and its App Password, then save these settings.", "warning");
+      setMailStatus("Enter your SMTP host, sender account, and password to enable Forgot Password and verification emails.", "warning");
     }
+  }
+
+  function renderMailSettings() {
+    var result = Store.getMailSettings();
+    if (!result.ok || !result.mail) {
+      setMailBadge("Admin only");
+      setMailStatus(result.message || "Email delivery settings could not be loaded.", "warning");
+      return;
+    }
+    applyMailState(result.mail);
+  }
+
+  function readMailFormValues() {
+    var host = $("mailSmtpHost") ? $("mailSmtpHost").value.trim() : "smtp.gmail.com";
+    var port = $("mailSmtpPort") ? Number($("mailSmtpPort").value) || 587 : 587;
+    var encryption = $("mailSmtpEncryption") ? $("mailSmtpEncryption").value : "tls";
+    var username = $("mailSenderEmail").value.trim();
+    var password = $("mailAppPassword").value;
+    return {
+      host: host,
+      port: port,
+      encryption: encryption,
+      username: username,
+      password: password,
+      fromEmail: username,
+    };
   }
 
   function saveMailSettings(event) {
     event.preventDefault();
+    if (mailRequestPending) return;
+
     var form = $("mailSettingsForm");
     if (!form.checkValidity()) {
       form.classList.add("was-validated");
       return;
     }
 
-    var result = Store.saveMailSettings({
-      username: $("mailSenderEmail").value.trim(),
-      password: $("mailAppPassword").value,
-      fromEmail: $("mailSenderEmail").value.trim(),
-    });
+    var values = readMailFormValues();
+    var saveBtn = $("saveMailSettingsButton");
+    var testBtn = $("testMailButton");
+    mailRequestPending = true;
+    if (saveBtn) saveBtn.disabled = true;
+    if (testBtn) testBtn.disabled = true;
+    setMailStatus("Verifying SMTP connection and authentication before saving\u2026", "info");
+
+    var result = Store.saveMailSettings(values);
+    mailRequestPending = false;
+    if (saveBtn) saveBtn.disabled = false;
+    if (testBtn) testBtn.disabled = false;
+
     if (!result.ok) {
-      setMailStatus(result.message || "Email delivery settings could not be saved.", "danger");
+      if (result.mail) applyMailState(result.mail);
+      setMailStatus(result.message || "Email delivery settings failed verification and were not saved.", "danger");
+      UI.toast(result.message || "Could not verify or save SMTP settings.", { type: "danger", title: "SMTP verification failed" });
       return;
     }
 
     form.classList.remove("was-validated");
     $("mailAppPassword").value = "";
-    renderMailSettings();
-    UI.toast(result.message || "Email delivery settings saved.", { title: "Email settings saved" });
+    if (result.mail) {
+      applyMailState(result.mail);
+    } else {
+      renderMailSettings();
+    }
+    UI.toast(result.message || "SMTP settings verified and saved.", { title: "Email settings saved" });
   }
 
   function sendMailTest() {
+    if (mailRequestPending) return;
+    var form = $("mailSettingsForm");
     var sender = $("mailSenderEmail");
-    if (!sender.checkValidity() || !sender.value.trim()) {
-      $("mailSettingsForm").classList.add("was-validated");
+    if (!form.checkValidity() || !sender.value.trim()) {
+      form.classList.add("was-validated");
       sender.focus();
-      setMailStatus("Enter and save the sender Gmail before sending a test.", "warning");
+      setMailStatus("Complete the SMTP host, port, and sender fields first.", "warning");
       return;
     }
-    if (
-      !mailPasswordConfigured ||
-      sender.value.trim().toLowerCase() !== savedMailSender ||
-      $("mailAppPassword").value !== ""
-    ) {
-      setMailStatus("Save the sender Gmail and App Password first, then send the test.", "warning");
+
+    var values = readMailFormValues();
+    if (!mailPasswordConfigured && values.password === "") {
+      setMailStatus("Enter an SMTP password before testing.", "warning");
+      $("mailAppPassword").focus();
       return;
     }
 
     var button = $("testMailButton");
-    button.disabled = true;
-    var result = Store.sendTestMail(sender.value.trim());
-    button.disabled = false;
+    var saveBtn = $("saveMailSettingsButton");
+    mailRequestPending = true;
+    if (button) button.disabled = true;
+    if (saveBtn) saveBtn.disabled = true;
+    setMailStatus("Sending test email\u2026", "info");
+
+    var result = Store.sendTestMail(Object.assign({ to: values.username }, values));
+    mailRequestPending = false;
+    if (saveBtn) saveBtn.disabled = false;
+
+    if (result.mail) {
+      // Preserve unsaved password field only if test failed on a candidate config
+      var typedPassword = $("mailAppPassword").value;
+      applyMailState(result.mail);
+      if (typedPassword && !(result.test && result.test.sent)) {
+        $("mailAppPassword").value = typedPassword;
+      }
+    }
+
+    var cooldown = Number(result.retryAfter || (result.test && result.test.retryAfter) || 0);
+    if (cooldown > 0) {
+      startMailTestCooldown(cooldown);
+    } else if (button) {
+      button.disabled = false;
+    }
 
     if (result.test && result.test.sent) {
-      setMailStatus("Test email sent to " + result.test.email + ". Check that inbox and its spam folder.", "success");
-      UI.toast("Test email sent to " + result.test.email + ".", { title: "Email delivery confirmed" });
+      setMailStatus("Test email accepted for " + result.test.email + ". Check the inbox and spam folder to confirm delivery.", "success");
+      UI.toast("Test email accepted for " + result.test.email + ".", { title: "Test email accepted" });
       return;
     }
 
@@ -1856,8 +2015,39 @@
       renderMailSettings();
       $("mailSettingsForm").addEventListener("submit", saveMailSettings);
       $("testMailButton").addEventListener("click", sendMailTest);
-      $("mailSenderEmail").addEventListener("input", function () {
-        this.classList.remove("is-invalid");
+      if ($("mailProviderPreset")) {
+        $("mailProviderPreset").addEventListener("change", function () {
+          var preset = MAIL_PROVIDER_PRESETS[this.value];
+          if (preset) {
+            if ($("mailSmtpHost")) $("mailSmtpHost").value = preset.host;
+            if ($("mailSmtpPort")) $("mailSmtpPort").value = String(preset.port);
+            if ($("mailSmtpEncryption")) $("mailSmtpEncryption").value = preset.encryption;
+            setMailBadge("unverified");
+            setMailStatus("Settings modified locally. Click \"Verify & save\" to test and apply them.", "warning");
+          }
+        });
+      }
+      if ($("mailSmtpEncryption")) {
+        $("mailSmtpEncryption").addEventListener("change", function () {
+          if ($("mailSmtpPort")) {
+            var currentPort = Number($("mailSmtpPort").value) || 0;
+            if (this.value === "ssl" && (currentPort === 587 || !currentPort)) {
+              $("mailSmtpPort").value = "465";
+            } else if (this.value === "tls" && (currentPort === 465 || !currentPort)) {
+              $("mailSmtpPort").value = "587";
+            }
+          }
+        });
+      }
+      ["mailSmtpHost", "mailSmtpPort", "mailSenderEmail", "mailAppPassword"].forEach(function (fieldId) {
+        var el = $(fieldId);
+        if (!el) return;
+        el.addEventListener("input", function () {
+          this.classList.remove("is-invalid");
+          if (fieldId === "mailSmtpHost" && $("mailProviderPreset")) {
+            $("mailProviderPreset").value = detectMailPreset(this.value);
+          }
+        });
       });
 
       if ($("auditLogs")) {

@@ -145,6 +145,7 @@ final class StaffRecoveryService
                AND r.consumed_at IS NULL
                AND r.reset_completed_at IS NULL
                AND r.expires_at > NOW()
+               AND u.role <> "admin"
                AND u.deleted_at IS NULL
              ORDER BY r.created_at ASC, r.id ASC',
         );
@@ -179,7 +180,7 @@ final class StaffRecoveryService
             'SELECT r.*, u.employee_code, u.username, u.full_name, u.status
              FROM ' . Schema::t('password_reset_tokens') . ' r
              INNER JOIN ' . Schema::t('users') . ' u ON u.id = r.user_id
-             WHERE r.id = ? AND r.channel = "recovery_code" LIMIT 1',
+             WHERE r.id = ? AND r.channel = "recovery_code" AND u.role <> "admin" LIMIT 1',
             [$requestId],
         );
 
@@ -234,7 +235,7 @@ final class StaffRecoveryService
             'SELECT r.*, u.employee_code, u.full_name
              FROM ' . Schema::t('password_reset_tokens') . ' r
              INNER JOIN ' . Schema::t('users') . ' u ON u.id = r.user_id
-             WHERE r.id = ? AND r.channel = "recovery_code" LIMIT 1',
+             WHERE r.id = ? AND r.channel = "recovery_code" AND u.role <> "admin" LIMIT 1',
             [$requestId],
         );
 
@@ -280,6 +281,7 @@ final class StaffRecoveryService
                AND r.otp_hash IS NOT NULL
                AND r.consumed_at IS NULL
                AND r.reset_completed_at IS NULL
+               AND u.role <> "admin"
                AND (u.username = ? OR u.employee_code = ? OR u.email = ?)
              ORDER BY r.id DESC LIMIT 1',
             [$identifier, $identifier, $identifier],
